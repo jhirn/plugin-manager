@@ -3,6 +3,12 @@
 **State:** release `plugin-manager-g2-v0.2.1` is published with a 32-bit (Gen1) and a 64-bit (Gen2) zip. The catalog lists it as **Open MPC Plugin Manager G2**,
 Verified on Gen1 and Gen2 (device tests on an MPC Live III, MPC OS 3.10.0.49, and a Force, MPC OS 3.9.1.2).
 
+## 2026-12-12: free closed-source plugins (branch `closed-source`, offline only)
+Built and tested offline (`ONLY=closed`); not released, `PM_VERSION` not bumped. Needs the catalog part (mpc-vst-plugins branch
+`closed-source-catalog`) published first; there are no closed entries yet. Design: DESIGN.md 6b, "Free closed-source plugins".
+**Device check (3.10.1: an MPC and a Force):** see the badge, press INSTALL and see the warning, CANCEL (nothing queued), install,
+update, remove.
+
 ## Where things live
 - Code and docs: `tools/plugin_manager_g2/`. `README.md`: features, how to use, credits (poloq first). `DESIGN.md`: the design and the evidence behind it.
 - Identity: release tag `plugin-manager-g2-v<version>`; assets `Plugin-Manager-G2-<version>-mpc-armv7.zip` and `-mpc-aarch64.zip`; catalog id

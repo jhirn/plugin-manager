@@ -154,6 +154,17 @@ Design:
 
 **Cost found on the Live III (device, 2026-10-28):** every thumbnail button is a component on every row, and each skin load makes MPC write cache files to a RAM disk it never empties (NOTES, same date). With 159 ids x 5 rows one load cost 250 to 830 MB and filled the 3.9 GB volume after about ten loads (black patches in the header); with only the 39 ids that have an aarch64 zip a load adds about 14 MB. `vst/shots.py --gen2` bakes that lean set. **Decision 2026-10-28 (the owner's): one big skin for Gen1 and Gen2**, every catalog screenshot (162 ids, about 19 MB zipped, 3.4k components), because on the Force (Gen1) most plugins would otherwise show initials; the Force's cache RAM disk held 0 files with the manager open. The Live III cost is mitigated, not removed: the manager empties the image cache whenever it restarts MPC itself (`apply.sh`, nothing has the files open then) and warns at 85% full; a reboot is still the only other way to empty it. A filmstrip per row (PR #8's way) would cut it further; not needed yet.
 
+### Free closed-source plugins (2026-12-12; offline: `tests/run.sh` section `closed`, page-renderer and web page screenshots; no device run)
+The behaviour and the warning's wording are agreed in mpc-vst-plugins `docs/CLOSED_SOURCE.md`. What is specific to the Manager:
+- **Feed.** `catalog-closed.json` is read beside whichever catalog address answered. Missing or unreadable: the open plugins alone.
+  An installed plugin whose `mpc-plugin.json` says `"source": "closed"` is marked too (also a zip in `local-plugins`).
+- **Hiding.** Not installed and External Plugin Support not on: hidden. With Support switched off, `VST2 Plugins` folders are read for
+  closed plugins only, so an installed one stays under Installed and Updates and its update stays in that folder.
+- **Warning.** `cwarn` holds the plugin's id while the prompt is open; only `cwarn_go` / `cwarn_cancel` are taken. The web page asks with
+  the browser's own dialog and sends `accept=closed`; `/api/queue` refuses a new closed install without it.
+- **Screen.** The header made room for the third dropdown: narrower tabs, A-Z, search and the tag / search chip moved left.
+  On a card the badge sits where "Old install" does; a closed plugin never shows that one.
+
 ## 6c. Thumbnails that are newer than the build
 
 **Done 2026-10-29 (offline; first real run pending):** a weekly check, `.github/workflows/plugin-manager-g2-thumbs.yml` running `vst/thumbs_check.sh`, regenerates the thumbnails from the live catalog, keeps every image already in the repo as it is (the encoder differs between machines) and, when there are new plugins, pushes a branch and opens a PR, or an issue with a compare link because this repo does not let Actions create pull requests. A person merges it and runs the release workflow. The proper fix (a thumbnail pack the catalog serves and the manager installs into its own skin at apply, with generic numbered slots in the layout) is designed above and not built. (loading images "from the network")
