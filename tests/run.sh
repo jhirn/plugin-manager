@@ -324,6 +324,12 @@ has "UPDATE: cwarn=0 state=5"
 has "prepared: apply_state=3"
 has "REMOVE: cwarn=0 state=6"
 grep -qF -- "-t '"'"'/nvme/VST2 Plugins'"'"'" /tmp/openmpc-pm/apply.sh || { cat /tmp/openmpc-pm/apply.sh; echo "FAIL closed: not installed into VST2 Plugins"; exit 1; }
+closed_device
+/tmp/drive_closed closed web > /tmp/closed.out
+has "closed source: accept the warning first"
+has "\"id\":\"closedy\""
+grep -qE "\"id\":\"closedy\".*\"closed\":1.*\"flags\":\"network, runs programs\".*\"state\":\"q_install\"" /tmp/closed.out || { cat /tmp/closed.out; echo "FAIL closed: web state"; exit 1; }
+has "screen: cwarn=0"
 # External Plugin Support off: a new closed plugin is not offered, an installed one stays under INSTALLED and UPDATES
 closed_device
 sed -i "s|VST2Support\" val=\"1\"|VST2Support\" val=\"0\"|" /data/Settings/MPC/MPC.settings
