@@ -330,6 +330,13 @@ has "closed source: accept the warning first"
 has "\"id\":\"closedy\""
 grep -qE "\"id\":\"closedy\".*\"closed\":1.*\"flags\":\"network, runs programs\".*\"state\":\"q_install\"" /tmp/closed.out || { cat /tmp/closed.out; echo "FAIL closed: web state"; exit 1; }
 has "screen: cwarn=0"
+# a 64-bit-only closed plugin: offered to a 64-bit MPC, not to a 32-bit one (the first run above, and the web page)
+closed_device
+/tmp/drive_closed closed tabs > /tmp/closed.out
+! line DISCOVER | grep -q Closedg2 && line DISCOVER | grep -qF "[Closedy " || { cat /tmp/closed.out; echo "FAIL closed: a 64-bit-only plugin offered to a 32-bit MPC"; exit 1; }
+closed_device
+PM_ARCH=aarch64 /tmp/drive_closed closed tabs > /tmp/closed.out
+line DISCOVER | grep -qF "[Closedg2 src=1 Closed source" && line DISCOVER | grep -qF "[Closedy " || { cat /tmp/closed.out; echo "FAIL closed: a 64-bit MPC is not offered the 64-bit-only plugin"; exit 1; }
 # External Plugin Support off: a new closed plugin is not offered, an installed one stays under INSTALLED and UPDATES
 closed_device
 sed -i "s|VST2Support\" val=\"1\"|VST2Support\" val=\"0\"|" /data/Settings/MPC/MPC.settings
