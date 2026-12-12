@@ -15,7 +15,7 @@ models, MPC OS 3.x), with a safety net: if an install fails, the plugin folder a
 
 > **Any plugin, however it was built.** The Plugin Manager is part of Open MPC, the delivery side: it installs, updates and removes catalog plugins on MPC OS 3.9.1 and 3.10.1+, including plugins built with Akai's MPC Plugin SDK. Building a plugin is the SDK's job (or the mpc-vst-plugins wrapper's).
 
-## Next release: free closed-source plugins (2026-12-12, offline tests only)
+## New in 2.4
 
 - **Closed-source plugins are listed beside the open ones**, from the catalog's separate `catalog-closed.json`. Each carries a
   **CLOSED SOURCE** badge and a meta line that starts "Closed source"; its details page says the code is private and lists what the binary
@@ -25,6 +25,7 @@ models, MPC OS 3.x), with a safety net: if an install fails, the plugin folder a
 - **A source filter** (All, Open, Closed) next to the type filter.
 - Offered only on MPC OS 3.10.1 and later with External Plugin Support on; they install into `VST2 Plugins`. An installed one always shows
   under Installed and Updates.
+- **MPC X, X SE and XL:** the screen shown while installing is no longer upside down (checked offline so far).
 
 ## New in 2.3
 
