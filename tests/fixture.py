@@ -106,6 +106,31 @@ mo = copy.deepcopy(plugins[0])   # an entry whose author supports only MPC OS 3.
 mo.update({"id": "new-os-only", "name": "New OS only addin", "min_os": "3.10.1"})
 plugins.append(mo)
 json.dump({"schema": 1, "plugins": plugins}, open(os.path.join(out, "catalog.json"), "w"), indent=1)
+# free closed-source plugins (tests/run.sh, section closed): catalog-closed.json beside a catalog.json, in a folder of their own so that no
+# other section lists them. "Closedy" is new, "Closedold" is installed in an older version; "Openy" is an ordinary open plugin.
+cdir = os.path.join(out, "closed")
+os.makedirs(cdir, exist_ok=True)
+def centry(name, version, date, kind, closed):
+    zp = os.path.join(cdir, "%s-%s-mpc-armv7.zip" % (name, version))
+    with zipfile.ZipFile(zp, "w") as z:
+        for fn, body in (("install.sh", "#!/bin/sh\nexit 0\n"), ("uninstall.sh", "#!/bin/sh\nexit 0\n"),
+                         ("mpc-plugin.json", json.dumps({"id": name.lower(), "version": version, "folder": "acme - VST - " + name,
+                                                         **({"source": "closed"} if closed else {})}) + "\n")):
+            z.writestr("%s-%s/%s" % (name, version, fn), body)
+    d = open(zp, "rb").read()
+    ver = {"version": version, "size": len(d), "sha256": hashlib.sha256(d).hexdigest(), "url": base + "closed/" + os.path.basename(zp),
+           "channel": "stable", "date": date, "yanked": False}
+    e = {"id": name.lower(), "name": name, "author": "acme", "repo": "acme/mpc-vst-" + name.lower(), "kind": kind, "license": "MIT",
+         "summary": "A stand-in %s plugin for the closed-source tests, with a summary long enough to wrap." % ("closed" if closed else "open"),
+         "style": "utility", "tags": ["test"], "distribution": "release", "latest": version, "min_os": "3.10.1", "versions": [ver]}
+    if closed:
+        e.update({"source": "closed", "license": "LicenseRef-Freeware"})
+        ver["flags"] = ["network", "runs programs"] if name == "Closedy" else []
+    return e
+json.dump({"schema": 1, "plugins": [centry("Openy", "1.0.0", "2026-03-01", "instrument", False)]}, open(os.path.join(cdir, "catalog.json"), "w"), indent=1)
+json.dump({"schema": 1, "plugins": [centry("Closedy", "1.0.0", "2026-02-01", "instrument", True), centry("Closedold", "1.0.0", "2026-01-01", "effect", True),
+                                    centry("Openy", "1.0.0", "2026-01-01", "instrument", True)]},   # an id the open catalog has: left out
+          open(os.path.join(cdir, "catalog-closed.json"), "w"), indent=1)
 # patches.json: one patch whose script reports a stock device, one whose script does not match its checksum, one for another CPU
 stock = ("#!/bin/sh\nM=/tmp/fx-patch-marker\n"
          "case \"$1\" in status) echo human text; if [ -e $M ]; then echo \"STATE state=patched supported=1 backup=1\"; "

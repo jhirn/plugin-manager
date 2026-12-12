@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Offline tests in the gcc:12 Docker image, which runs on a network with no route out: the catalog the fake devices browse is tests/catalog-snapshot.json
 # (a frozen extract of the live one; tests/snapshot_catalog.py refreshes it) and every download is a local stand-in (tests/fixture.py).
-#   ONLY=<section> tests/run.sh   one section (ONLY=devices:2/4: a quarter of the fake devices, as CI runs them) (devices addins links regress vst2 pick theme safety arch web splash) in a minute or two; no ONLY: everything (about 9 minutes)
+#   ONLY=<section> tests/run.sh   one section (ONLY=devices:2/4: a quarter of the fake devices, as CI runs them) (devices addins links regress vst2 pick closed theme safety arch web splash) in a minute or two; no ONLY: everything (about 9 minutes)
 #   tests/run.sh            the wrapper host test, each fake device in tests/devices/, then the addin flow against
 #                           an offline fixture (tests/fixture.py: three addin packages and a file:// catalog)
 # A fake device is a shell script that builds the device's files inside the container: MPC.settings (the real format,
@@ -289,6 +289,56 @@ echo "vst2 OK"
 echo "== enhancements off (offline fixture): the page offers to turn External Plugin Support back on; APPLY writes the step"
 sh tests/enh.sh
 fi # vst2
+if want closed; then
+echo "== closed (offline fixture): free closed-source plugins: the mark on every tab, the ALL / OPEN / CLOSED filter, the warning before an install"
+CL="-DCATALOG_URL=\"file:///p/vst/build/tests/closed/catalog.json\" -DCATALOG_URL_FALLBACK=\"\" -DPATCHES_URL=\"file:///p/vst/build/tests/patches.json\""
+gcc $SAN -DFS_ANY=1 $CL -std=gnu11 -w src/manager.c tests/drive.c -lpthread -ldl -o /tmp/drive_closed
+closed_device() {   # a 3.10.1 Gen2 with Closedold 0.9.0 in VST2 Plugins
+  rm -rf /media /sdcard /nvme /synths /data /tmp/openmpc-pm /tmp/pm-mounts; mkdir -p /media
+  sh tests/devices/gen2-3101-vst2.sh
+  rm -rf "/nvme/Synths/"*" - VST - "*   # its old installs would queue a move to VST2 Plugins: here APPLY must count only what the test queues
+  C="/nvme/VST2 Plugins/acme - VST - Closedold"; mkdir -p "$C"; echo so > "$C/closedold-arm64.so"; echo so > "$C/closedold-arm32.so"
+  printf "{\"name\": \"Closedold\", \"uid\": \"ClOl\", \"format\": \"vst2\", \"file32\": \"closedold-arm32.so\", \"file64\": \"closedold-arm64.so\"}" > "$C/plugin.json"
+  printf "{\"schema\": 1, \"id\": \"closedold\", \"version\": \"0.9.0\", \"source\": \"closed\"}\n" > "$C/mpc-plugin.json"
+}
+has() { grep -qF -- "$1" /tmp/closed.out || { cat /tmp/closed.out; echo "FAIL closed: no line: $1"; exit 1; }; }
+line() { grep -E "^$1:" /tmp/closed.out | head -n 1; }
+closed_device
+/tmp/drive_closed closed > /tmp/closed.out
+C="Closed source  ·  "
+line DISCOVER | grep -qF "[Closedy src=1 ${C}by acme" || { cat /tmp/closed.out; echo "FAIL closed: no mark on DISCOVER"; exit 1; }
+line DISCOVER | grep -qF "[Openy src=0 by acme" || { cat /tmp/closed.out; echo "FAIL closed: an open plugin is marked"; exit 1; }
+line INSTALLED | grep -qF "[Closedold src=1 ${C}" || { cat /tmp/closed.out; echo "FAIL closed: no mark on INSTALLED"; exit 1; }
+line UPDATES | grep -qF "[Closedold src=1 ${C}" || { cat /tmp/closed.out; echo "FAIL closed: no mark on UPDATES"; exit 1; }
+has "menu: open=1 hl=1"
+F=$(grep -A1 "^filter OPEN: open=0" /tmp/closed.out | tail -n 1); echo "$F" | grep -q "\[Openy " && ! echo "$F" | grep -q Closed || { cat /tmp/closed.out; echo "FAIL closed: OPEN"; exit 1; }
+F=$(grep -A1 "^filter CLOSED: open=0" /tmp/closed.out | tail -n 1); echo "$F" | grep -q "\[Closedy " && ! echo "$F" | grep -q Openy || { cat /tmp/closed.out; echo "FAIL closed: CLOSED"; exit 1; }
+F=$(grep -A1 "^filter ALL: open=0" /tmp/closed.out | tail -n 1); echo "$F" | grep -q "\[Openy " && echo "$F" | grep -q "\[Closedy " || { cat /tmp/closed.out; echo "FAIL closed: ALL"; exit 1; }
+has "detail: src=1 |CLOSED SOURCE  ·  The code is private: nobody outside the developer can read or rebuild it.|It asks the system for: network, runs programs|A stand-in closed plugin"
+has "INSTALL: cwarn=1 apply_state=0"
+has "behind it: cwarn=1 tab=0 apply_state=0"
+has "CANCEL: cwarn=0 apply_state=0 state=1"
+has "INSTALL again: cwarn=1"
+has "accepted: cwarn=0 apply_state=1 state=4"
+has "UPDATE: cwarn=0 state=5"
+has "prepared: apply_state=3"
+has "REMOVE: cwarn=0 state=6"
+grep -qF -- "-t '"'"'/nvme/VST2 Plugins'"'"'" /tmp/openmpc-pm/apply.sh || { cat /tmp/openmpc-pm/apply.sh; echo "FAIL closed: not installed into VST2 Plugins"; exit 1; }
+# External Plugin Support off: a new closed plugin is not offered, an installed one stays under INSTALLED and UPDATES
+closed_device
+sed -i "s|VST2Support\" val=\"1\"|VST2Support\" val=\"0\"|" /data/Settings/MPC/MPC.settings
+/tmp/drive_closed closed tabs > /tmp/closed.out
+! line DISCOVER | grep -q Closed || { cat /tmp/closed.out; echo "FAIL closed: offered with VST2 Support off"; exit 1; }
+line INSTALLED | grep -qF "[Closedold src=1 " || { cat /tmp/closed.out; echo "FAIL closed: an installed one is hidden"; exit 1; }
+line UPDATES | grep -qF "[Closedold src=1 " || { cat /tmp/closed.out; echo "FAIL closed: no update with VST2 Support off"; exit 1; }
+# no catalog-closed.json: the open catalog alone
+closed_device
+mv vst/build/tests/closed/catalog-closed.json /tmp/catalog-closed.keep
+/tmp/drive_closed closed tabs > /tmp/closed.out; mv /tmp/catalog-closed.keep vst/build/tests/closed/catalog-closed.json
+line DISCOVER | grep -qF "[Openy src=0 " && ! line DISCOVER | grep -q Closed || { cat /tmp/closed.out; echo "FAIL closed: without catalog-closed.json"; exit 1; }
+grep -qF "no closed-source plugins listed" /tmp/openmpc-pm/manager.log || { echo "FAIL closed: no log line"; exit 1; }
+echo "closed OK"
+fi # closed
 if want pick; then
 echo "== pick (offline fixture): two usable locations, CHANGE on the restart prompt"
 rm -rf /media /sdcard /nvme /synths /data /tmp/openmpc-pm /tmp/pm-mounts

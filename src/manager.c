@@ -104,6 +104,9 @@ typedef struct {
     char style[32], tags[96], channel[16], cpu[8], tested[48];   /* the card's badges and meta line */
     char summary[720];    /* the detail view's text */
     char min_os[12];      /* the catalog's "min_os" ("3.10.1"): the author supports only that MPC OS and later (hidden on older unless installed) */
+    int closed;           /* a free closed-source plugin: from catalog-closed.json, or its mpc-plugin.json says "source": "closed" */
+    char flags[100];      /* closed: what the binary asks the system for ("network, runs programs"), "" nothing found */
+    int flagged;          /* closed: the catalog listed flags (a local zip or a missing catalog says nothing about them) */
     char devices[96];     /* the catalog's "devices" ("|mpc-sample|"): empty = any device; else only these (hidden elsewhere unless installed) */
     char alltags[200];    /* every tag, as "|a|b|" (tag search, the detail view's tag buttons) */
     char date[12], cpu_pct[12], whatsnew[480];   /* the latest version's release date, CPU p99, What's new */
@@ -148,6 +151,7 @@ typedef struct {
     unsigned vis_rev;             /* visible()'s cache: the rev it was worked out at (+1, so 0 = none), its list */
     int vis_n, vis_idx[MAXPKG];
     int confirm;                  /* the restart prompt is open (the second APPLY); only shown while ready */
+    char cwarn[48];               /* the closed-source warning is open for this plugin's id ("" none): INSTALL queues it, CANCEL nothing */
     long long theme_t, tap_t;     /* ms of the last accepted theme press / button press (monotonic) */
     long long apply_watch; time_t apply_since;   /* after an apply was launched: until when to watch for its result (monotonic ms, 0: not watching), and when it began */
     int retry_n; long long retry_at;   /* the catalog could not be reached: tries made on their own, and when the next one is due (monotonic ms, 0: none) */
@@ -163,7 +167,8 @@ typedef struct {
     int tsel, reprompt;           /* which usable location new installs go to; CHANGE re-prepares and reopens the prompt */
     int sort;                     /* 0 last updated, 1 newest (first release), 2 most downloaded, 3 name */
     char azf;                     /* the A-Z filter: 0 none, '#' or 'A'..'Z' (the first letter or digit of the name) */
-    int menu_open;                /* the header's dropdown that is open: 0 none, 1 filter, 2 sort, 3 drive, 4 A-Z */
+    int menu_open;                /* the header's dropdown that is open: 0 none, 1 filter, 2 sort, 3 drive, 4 A-Z, 5 source */
+    int srcf;                     /* the source filter: 0 all, 1 open source, 2 closed source (not saved) */
     int kb;                       /* the search keyboard is open */
     char q[28];                   /* the search (typed on the drawn keyboard), "" none */
     int tab, kindf;               /* 0 discover, 1 installed, 2 updates; 0 all, 1 instruments, 2 effects, 3 addins */
@@ -473,7 +478,8 @@ static const char *jobject(const char *p, member_fn f, void *ud) {
 #define NOTES_MAX 4096   /* release notes kept per version while parsing (What's new is near the top) */
 typedef struct { char version[24], url[512], sha[72], channel[16], cpu[8], cpu_pct[12], tested[48], date[12];
                  long long size; int yanked; char *notes, *about;
-                 struct { char url[512], sha[72]; long long size; } as[2]; int has_assets; } ver_t;   /* as[0] armv7, as[1] aarch64 */
+                 struct { char url[512], sha[72]; long long size; } as[2]; int has_assets;
+                 char flags[100]; int flagged; } ver_t;   /* as[0] armv7, as[1] aarch64 */
 typedef struct { char s[48]; } str_t;
 typedef struct { char verdict[8], pct[12]; } cpu_t;
 
@@ -537,6 +543,19 @@ static const char *ver_member(const char *k, const char *v, void *ud) {
             str_t t = {{0}};
             q = jobject(q, device_member, &t);
             if (q && !x->tested[0]) snprintf(x->tested, sizeof x->tested, "%s", t.s);
+            q = q ? ws(q) : NULL;
+            if (q && *q == ',') q = ws(q + 1);
+        }
+        return q && *q == ']' ? q + 1 : NULL;
+    }
+    if (!strcmp(k, "flags") && *v == '[') {   /* closed source: ["network", "runs programs"] */
+        const char *q = ws(v + 1);
+        x->flagged = 1;
+        while (q && *q == '"') {
+            char t[40];
+            q = jstr(q, t, sizeof t);
+            if (q && strlen(x->flags) + strlen(t) + 3 < sizeof x->flags)
+                snprintf(x->flags + strlen(x->flags), sizeof x->flags - strlen(x->flags), "%s%s", x->flags[0] ? ", " : "", t);
             q = q ? ws(q) : NULL;
             if (q && *q == ',') q = ws(q + 1);
         }
@@ -643,6 +662,8 @@ static const char *pkg_member(const char *k, const char *v, void *ud) {
                 snprintf(x->cpu, sizeof x->cpu, "%s", ver.cpu);
                 snprintf(x->tested, sizeof x->tested, "%s", ver.tested);
                 snprintf(x->date, sizeof x->date, "%s", ver.date);
+                snprintf(x->flags, sizeof x->flags, "%s", ver.flags);
+                x->flagged = ver.flagged;
                 snprintf(x->cpu_pct, sizeof x->cpu_pct, "%s", ver.cpu_pct);
                 x->size = ver.size;
                 snprintf(x->latest, sizeof x->latest, "%s", ver.version);
@@ -767,6 +788,15 @@ static const char *top_member(const char *k, const char *v, void *ud) {
         #undef FREE_NOTES
         return *p == ']' ? p + 1 : NULL;
     }
+}
+
+typedef struct { char id[48], version[24], source[8]; } manifest_t;
+static const char *manifest_member(const char *k, const char *v, void *ud) {
+    manifest_t *x = ud;
+    if (*v == '"' && !strcmp(k, "id")) return jstr(v, x->id, sizeof x->id);
+    if (*v == '"' && !strcmp(k, "version")) return jstr(v, x->version, sizeof x->version);
+    if (*v == '"' && !strcmp(k, "source")) return jstr(v, x->source, sizeof x->source);
+    return NULL;
 }
 
 /* ---- the device: everything model-specific is read from it, nothing is assumed ---- */
@@ -2304,13 +2334,36 @@ static void probe_device(device_t *d) {
     /* 3.10.1 lists plugin folders in VST2 Plugins whether or not MPC.settings has an entry (copied by hand, by the installer app, an SDK
      * zip): each "<maker> - VST - <name>" folder with a plugin.json naming its binary counts as installed, as an entry built from that
      * plugin.json (name, uid, file64 on aarch64 / file32 on armv7, else "file"). Without this such plugins were offered again. */
-    for (int v = 0; d->vst2 == 2 && v < d->nvdrv; v++) {
-        DIR *vd = opendir(d->vdrv[v]);
+    /* With VST2 Support switched off again, only closed-source plugins are read from there (their mpc-plugin.json says so): one that is
+     * installed stays under INSTALLED and UPDATES, so it can be updated or removed. */
+    char off[8][240];   /* the "VST2 Plugins" folders to look in while it is off: the internal drive's and each /media drive's */
+    int noff = 0;
+    if (d->vst2 == 1 && d->vst2dir[0]) {
+        snprintf(off[noff++], sizeof off[0], "%s", d->vst2dir);
+        DIR *md = opendir("/media");
+        struct dirent *me;
+        while (md && noff < 8 && (me = readdir(md))) {
+            if (me->d_name[0] == '.') continue;
+            snprintf(off[noff], sizeof off[0], "/media/%.200s/VST2 Plugins", me->d_name);
+            if (strcmp(off[noff], d->vst2dir) && is_dir(off[noff])) noff++;
+        }
+        if (md) closedir(md);
+    }
+    for (int v = 0; v < (d->vst2 == 2 ? d->nvdrv : noff); v++) {
+        const char *vdir = d->vst2 == 2 ? d->vdrv[v] : off[v];
+        DIR *vd = opendir(vdir);
         struct dirent *ve;
         while (vd && d->nent < (int)(sizeof d->ent / sizeof d->ent[0]) && (ve = readdir(vd))) {
             if (ve->d_name[0] == '.' || !strstr(ve->d_name, " - VST - ")) continue;
             char pj[540], name[64] = "", uid[24] = "", bin[160] = "", file[256];
-            snprintf(pj, sizeof pj, "%s/%s/plugin.json", d->vdrv[v], ve->d_name);
+            if (d->vst2 != 2) {
+                snprintf(pj, sizeof pj, "%s/%s/mpc-plugin.json", vdir, ve->d_name);
+                manifest_t mf = {{0}, {0}, {0}};
+                char *mj = slurp(pj, 64 << 10);
+                if (mj) { jobject(mj, manifest_member, &mf); free(mj); }
+                if (strcmp(mf.source, "closed")) continue;
+            }
+            snprintf(pj, sizeof pj, "%s/%s/plugin.json", vdir, ve->d_name);
             char *js = slurp(pj, 64 << 10);
             if (!js) continue;
             const char *keys[4] = { "\"name\"", "\"uid\"", !strcmp(d->arch, "aarch64") ? "\"file64\"" : "\"file32\"", "\"file\"" };
@@ -2326,7 +2379,7 @@ static void probe_device(device_t *d) {
             }
             free(js);
             if (!bin[0] || strstr(bin, "..") || bin[0] == '/') continue;
-            if (snprintf(file, sizeof file, "%s/%s/%s", d->vdrv[v], ve->d_name, bin) >= (int)sizeof file || !is_file(file)) continue;
+            if (snprintf(file, sizeof file, "%s/%s/%s", vdir, ve->d_name, bin) >= (int)sizeof file || !is_file(file)) continue;
             const char *u = (uid[0] == '0' && (uid[1] == 'x' || uid[1] == 'X')) ? uid + 2 : uid;
             int dup = 0;
             for (int k = 0; k < d->nent && !dup; k++) dup = !strcmp(d->ent[k].file, file) || (u[0] && !strcasecmp(d->ent[k].uid, u));
@@ -2453,13 +2506,6 @@ static void write_report(const device_t *d) {
     fclose(f);
 }
 
-typedef struct { char id[48], version[24]; } manifest_t;
-static const char *manifest_member(const char *k, const char *v, void *ud) {
-    manifest_t *x = ud;
-    if (*v == '"' && !strcmp(k, "id")) return jstr(v, x->id, sizeof x->id);
-    if (*v == '"' && !strcmp(k, "version")) return jstr(v, x->version, sizeof x->version);
-    return NULL;
-}
 
 /* A folder in a content location with a plugin-meta.xml whose file= exists but that MPC's list has no entry for (by file or uid): copied by hand,
  * or dropped from the list while a card was out. The card offers REGISTER: the entry is added from plugin-meta.xml by the installer's own awk
@@ -2574,6 +2620,7 @@ static int add_local(const device_t *d, pkg_t *pkg, int n) {
             if (dup || !safe(p->id)) { free(sha); continue; }
             snprintf(p->name, sizeof p->name, "%.*s", (int)(l - 4 > 44 ? 44 : l - 4), e->d_name);
             snprintf(p->author, sizeof p->author, "local zip");
+            p->closed = !strcmp(mf.source, "closed");
             snprintf(p->kind, sizeof p->kind, "instrument");
             snprintf(p->dist, sizeof p->dist, "release");
             snprintf(p->latest, sizeof p->latest, "%s", mf.version[0] ? mf.version : "local");
@@ -2712,6 +2759,7 @@ static void scan_installed(const device_t *d, pkg_t *pkg, int n) {
             snprintf(p->installed, sizeof p->installed, "%s", mf.version[0] ? mf.version : "?");
             snprintf(p->folder, sizeof p->folder, "%s", folder);
             p->ufiles = uf;
+            if (!strcmp(mf.source, "closed")) p->closed = 1;
             const char *base = strrchr(folder, '/');
             if (base && strstr(base, " - VST - ")) snprintf(p->synths, sizeof p->synths, "%.*s", (int)(base - folder), folder);
             else p->legacy = 1;
@@ -2842,6 +2890,35 @@ static void recover_cut_off(mgr_t *m) {
     probe_device(m->dev);
 }
 
+/* The free closed-source plugins: catalog-closed.json beside the catalog that was read, a file of its own so that nothing else that reads
+ * catalog.json sees them. Missing or unreadable: the open plugins alone. An id the open catalog has is left out. */
+static void load_closed(mgr_t *m, const char *catalog_url, list_t *l) {
+    char url[600];
+    const char *slash = strrchr(catalog_url, '/');
+    if (!slash) return;
+    snprintf(url, sizeof url, "%.*s/catalog-closed.json", (int)(slash - catalog_url), catalog_url);
+    sink_t s = {0};
+    int open = l->n;
+    int ok = fetch(m, url, &s) == 0 && jobject(s.buf, top_member, l);
+    free(s.buf);
+    if (!ok) {
+        memset(l->pkg + open, 0, (l->n - open) * sizeof *l->pkg);
+        l->n = open;
+        logf_("catalog: %s not read: no closed-source plugins listed", url);
+        return;
+    }
+    int n = open;
+    for (int i = open; i < l->n; i++) {
+        int dup = 0;
+        for (int k = 0; k < open && !dup; k++) dup = !strcmp(l->pkg[k].id, l->pkg[i].id);
+        if (dup) continue;
+        l->pkg[n] = l->pkg[i];
+        l->pkg[n++].closed = 1;
+    }
+    memset(l->pkg + n, 0, (l->n - n) * sizeof *l->pkg);
+    l->n = n;
+}
+
 static void do_refresh(mgr_t *m) {
 #ifdef FS_ANY
     if (getenv("PM_REFRESH_MS")) usleep(atoi(getenv("PM_REFRESH_MS")) * 1000);   /* tests: a slow network */
@@ -2849,6 +2926,7 @@ static void do_refresh(mgr_t *m) {
     say(m, OK, "Loading the plugin catalog\xe2\x80\xa6");
     sink_t s = {0};
     int got = fetch(m, CATALOG_URL, &s) == 0;
+    const char *from = CATALOG_URL;
     pkg_t *tmp = calloc(MAXPKG, sizeof *tmp);
     list_t l = {tmp, 0};
     int parsed = tmp && got && jobject(s.buf, top_member, &l);
@@ -2859,6 +2937,7 @@ static void do_refresh(mgr_t *m) {
         l.n = 0;
         memset(tmp, 0, MAXPKG * sizeof *tmp);
         got = fetch(m, CATALOG_URL_FALLBACK, &s) == 0;
+        from = CATALOG_URL_FALLBACK;
         parsed = got && jobject(s.buf, top_member, &l);
     }
     int offline = 0;   /* 1: the catalog could not be reached, 2: it could not be read */
@@ -2878,6 +2957,7 @@ static void do_refresh(mgr_t *m) {
         memset(tmp, 0, MAXPKG * sizeof *tmp);
     }
     free(s.buf);
+    if (parsed) load_closed(m, from, &l);
     probe_device(m->dev);
     recover_cut_off(m);
     l.n = add_local(m->dev, tmp, l.n);
@@ -3389,7 +3469,7 @@ static void prepare(mgr_t *m, pkg_t *q) {
             if (is_addin(p) && p->queued == Q_REMOVE) snprintf(target, sizeof target, "%s", p->synths);
             else if (is_addin(p)) snprintf(target, sizeof target, "%s/%s", m->dev->addins, p->id);
             else snprintf(target, sizeof target, "%s", p->queued == Q_REMOVE ? p->synths
-                          : m->dev->vst2 == 2 ? vst2_target(m, p)   /* 3.10.1: VST2 Plugins; an update on the drive it is already on (install.sh keeps user files) */
+                          : m->dev->vst2 == 2 || (p->closed && p->installed[0]) ? vst2_target(m, p)   /* 3.10.1: VST2 Plugins; an update on the drive it is already on (install.sh keeps user files) */
                           : p->synths[0] && good_target(p->synths) ? p->synths : dest(m));
             if (m->dev->vst2 != 2 && !is_addin(p) && p->queued == Q_INSTALL && !p->synths[0]) {   /* (3.10.1: the move to VST2 Plugins runs first) */
                 /* installed before by something that left no mpc-plugin.json (older installers): the catalog name and the entry's name differ,
@@ -3717,11 +3797,12 @@ static int matches(const pkg_t *p, const char *q) {   /* the search: name, autho
 }
 
 /* not offered on this MPC: the catalog's "devices" does not list this model (an unknown model hides nothing), its author supports only MPC OS
- * 3.10.1+ ("min_os") and this MPC OS is older (no VST2 Support setting in MPC.settings), or it is a beta and SETTINGS hides betas. Something
- * installed always shows. The screen and the web page both use this. */
+ * 3.10.1+ ("min_os") and this MPC OS is older (no VST2 Support setting in MPC.settings), it is closed source and External Plugin Support is
+ * not on, or it is a beta and SETTINGS hides betas. Something installed always shows. The screen and the web page both use this. */
 static int hidden_here(const mgr_t *m, const pkg_t *p) {
     if (installed(p)) return 0;
     if (!strcmp(p->min_os, "3.10.1") && m->dev->vst2 == 0) return 1;
+    if (p->closed && m->dev->vst2 != 2) return 1;
     if (p->devices[0] && m->dev->model_id[0]) {
         char tag[64];
         snprintf(tag, sizeof tag, "|%s|", m->dev->model_id);
@@ -3758,6 +3839,7 @@ static int visible_now(const mgr_t *m, int *idx) {
         if (m->kindf == 1 && strcmp(p->kind, "instrument")) continue;
         if (m->kindf == 2 && strcmp(p->kind, "effect")) continue;
         if (m->kindf == 3 && !is_addin(p)) continue;
+        if (m->srcf && p->closed != (m->srcf == 2)) continue;   /* OPEN / CLOSED */
         if (hidden_here(m, p)) continue;   /* made for other MPCs, or a beta with beta hidden */
         if (m->azf && name_initial(p) != m->azf) continue;
         if (m->tab == 0 && installed(p)) continue;   /* DISCOVER: what isn't on this MPC yet */
@@ -3979,21 +4061,22 @@ static void card_field(const mgr_t *m, int i, const char *f, char *b, int n) {
     b[0] = 0;
     if (!strcmp(f, "vis")) snprintf(b, n, "%d", p != NULL && m->loaded);
     else if (!p) snprintf(b, n, !strcmp(f, "state") || !strcmp(f, "inst") || !strcmp(f, "chan") || !strcmp(f, "cpu") ||
-                                 !strcmp(f, "old") || !strcmp(f, "tested") || !strcmp(f, "shot") ? "0" : " ");
+                                 !strcmp(f, "old") || !strcmp(f, "tested") || !strcmp(f, "shot") || !strcmp(f, "src") ? "0" : " ");
     else if (!strcmp(f, "state")) snprintf(b, n, "%d", card_state(m, i));
     else if (!strcmp(f, "inst")) snprintf(b, n, "%d", installed(p) && !p->orphan);
     else if (!strcmp(f, "init")) initials(p->name, b);
     else if (!strcmp(f, "shot")) snprintf(b, n, "%d", shot(p->id));
     else if (!strcmp(f, "kindtxt")) snprintf(b, n, "%s", is_addin(p) ? "ADDIN" : !strcmp(p->kind, "effect") ? "FX" : "INST");
+    else if (!strcmp(f, "src")) snprintf(b, n, "%d", p->closed);
     else if (!strcmp(f, "meta")) {
         char st[32], tg[96];
         spaced(p->style, st, sizeof st);
         spaced(p->tags, tg, sizeof tg);
-        snprintf(b, n, "by %s%s%s%s%s", p->author, st[0] ? "  \xc2\xb7  " : "", st, tg[0] ? "  \xc2\xb7  " : "", tg);
+        snprintf(b, n, "%sby %s%s%s%s%s", p->closed ? "Closed source  \xc2\xb7  " : "", p->author, st[0] ? "  \xc2\xb7  " : "", st, tg[0] ? "  \xc2\xb7  " : "", tg);
     }
     else if (!strcmp(f, "chan")) snprintf(b, n, "%d", !strcmp(p->channel, "beta") ? 2 : 1);   /* 0: no card */
     else if (!strcmp(f, "cpu")) snprintf(b, n, "%d", !strcmp(p->cpu, "WARN") || !strcmp(p->cpu, "FAIL"));
-    else if (!strcmp(f, "old")) snprintf(b, n, "%d", p->legacy);
+    else if (!strcmp(f, "old")) snprintf(b, n, "%d", p->legacy && !p->closed);   /* the closed-source badge takes that place */
     else if (!strcmp(f, "tested")) snprintf(b, n, "%d", p->tested[0] != 0);
     else if (!strcmp(f, "tested_txt")) snprintf(b, n, "Tested: %s", !strncmp(p->tested, "Akai ", 5) ? p->tested + 5 : p->tested);
     else if (!strcmp(f, "ver")) snprintf(b, n, "v%s", p->latest);
@@ -4101,12 +4184,14 @@ static void requeue(mgr_t *m, pkg_t *p, int q) {   /* any change to the queue dr
 }
 
 static void act(mgr_t *m, int i, const char *f) {   /* act, reinstall or remove on pkg i (mu held, not busy) */
+    /* A new install of a closed-source plugin asks first, every time (an update, a reinstall or a removal of an installed one does not) */
     pkg_t *p = &m->pkg[i];
     int st = pkg_state(m, i);
     m->sel = i;
     if (!strcmp(f, "act")) {
         if (st == S_REGISTER) requeue(m, p, Q_REGISTER);
         else if (st == S_Q_REGISTER) requeue(m, p, 0);
+        else if (st == S_INSTALL && p->closed) { snprintf(m->cwarn, sizeof m->cwarn, "%s", p->id); m->menu_open = 0; m->menu = -1; }
         else if (st == S_INSTALL || st == S_UPDATE) requeue(m, p, Q_INSTALL);
         else if (st == S_Q_INSTALL || st == S_Q_UPDATE || st == S_Q_REMOVE) requeue(m, p, 0);
         else if (st == S_DISABLED) say_locked(m, ERR, "Installing is turned off on this MPC (%s)", m->dev->problem);
@@ -4167,7 +4252,7 @@ static int is_button(const char *key) {
 /* The wheel moves the highlight only over the plain card list: not in the details, the keyboard, an open dropdown or card menu, the restart prompt,
  * or while the manager prepares or restarts (those own the input; a turn there changes nothing) */
 static int wheel_ok(const mgr_t *m, int busy) {
-    return m->loaded && !m->detail[0] && !m->kb && !m->menu_open && m->menu < 0 && !m->confirm && !busy;
+    return m->loaded && !m->detail[0] && !m->kb && !m->menu_open && m->menu < 0 && !m->confirm && !m->cwarn[0] && !busy;
 }
 
 static void mgr_set_param(void *inst, const char *key, const char *val) {
@@ -4209,7 +4294,16 @@ static void mgr_set_param(void *inst, const char *key, const char *val) {
         pthread_mutex_unlock(&m->mu);
         return;
     }
-    if (m->confirm) {   /* the restart prompt takes every tap until it is answered */
+    if (m->cwarn[0] && !m->confirm) {   /* so does the closed-source warning */
+        if (v >= 0.5 && !strcmp(key, "cwarn_go")) {
+            for (int i = 0; i < m->npkg && !busy; i++)
+                if (!strcmp(m->pkg[i].id, m->cwarn)) {
+                    if (pkg_state(m, i) == S_INSTALL) requeue(m, &m->pkg[i], Q_INSTALL);
+                    break;
+                }
+            m->cwarn[0] = 0;
+        } else if (v >= 0.5 && !strcmp(key, "cwarn_cancel")) m->cwarn[0] = 0;
+    } else if (m->confirm) {   /* the restart prompt takes every tap until it is answered */
         if (v >= 0.5 && !strcmp(key, "target_next") && ntargets(m) > 1 && m->ready && !busy) {
             m->tsel = (m->tsel + 1) % ntargets(m);   /* the apply script names the target: prepare again (the downloads are cached) */
             m->ready = 0;
@@ -4309,6 +4403,14 @@ static void mgr_set_param(void *inst, const char *key, const char *val) {
     else if (!strcmp(key, "kind_btn") || !strcmp(key, "sort_btn")) {   /* opens only: a quick second tap (or a bounce)
                                                                          * before the menu is drawn must not close it */
         m->menu_open = key[0] == 'k' ? 1 : 2;
+    } else if (!strcmp(key, "src_btn")) m->menu_open = 5;
+    else if (!strncmp(key, "src_pick", 8) && key[8] >= '1' && key[8] <= '3' && m->menu_open == 5) {
+        m->srcf = key[8] - '1';
+        m->menu_open = 0;
+        m->page = 0;
+        m->menu = -1;
+        m->detail[0] = 0;
+        m->wsel = m->wsel_on = m->wsel_half = 0;
     } else if ((!strncmp(key, "kind_pick", 9) || !strncmp(key, "sort_pick", 9)) && key[9] >= '1' && key[9] <= '4' &&
                m->menu_open == (key[0] == 'k' ? 1 : 2)) {   /* a row of the open menu */
         if (key[0] == 'k') m->kindf = key[9] - '1'; else m->sort = key[9] - '1';
@@ -4464,6 +4566,10 @@ static int mgr_get_param(void *inst, const char *key, char *b, int n) {
     else if (!strcmp(key, "az_txt")) snprintf(b, n, "%s", m->azf ? (char[]){m->azf, 0} : "A\xe2\x80\x93Z");
     else if (!strcmp(key, "kind_open")) snprintf(b, n, "%d", m->menu_open == 1);
     else if (!strcmp(key, "sort_open")) snprintf(b, n, "%d", m->menu_open == 2);
+    else if (!strcmp(key, "src_open")) snprintf(b, n, "%d", m->menu_open == 5);
+    else if (!strcmp(key, "src_hl")) snprintf(b, n, "%d", m->menu_open == 5 ? 1 + m->srcf : 0);
+    else if (!strcmp(key, "src_txt")) snprintf(b, n, "%s", (const char *[]){"ALL", "OPEN", "CLOSED"}[m->srcf % 3]);
+    else if (!strcmp(key, "cwarn")) snprintf(b, n, "%d", m->cwarn[0] != 0);
     else if (!strcmp(key, "kind_hl")) snprintf(b, n, "%d", m->menu_open == 1 ? 1 + (m->kindf & 3) : 0);   /* the open menu's current row */
     else if (!strcmp(key, "sort_hl")) snprintf(b, n, "%d", m->menu_open == 2 ? 1 + (m->sort & 3) : 0);
     else if (!strcmp(key, "kind_txt")) snprintf(b, n, "%s", (const char *[]){"ALL", "INSTRUMENTS", "EFFECTS", "ADDINS"}[m->kindf & 3]);
@@ -4613,7 +4719,8 @@ static int mgr_get_param(void *inst, const char *key, char *b, int n) {
         int addins = 0;
         for (int i = 0; i < m->npkg; i++) addins += is_addin(&m->pkg[i]) && m->pkg[i].url[0];
         snprintf(b, n, "%s", !m->online ? "Offline, and no zips in local-plugins yet"
-                             : m->tab == 2 ? "Everything is up to date" : m->tab == 1 ? "No catalog plugins installed yet"
+                             : m->tab == 2 ? "Everything is up to date" : m->srcf == 2 && m->tab == 0 ? "No closed-source plugins to install here"
+                             : m->tab == 1 ? "No catalog plugins installed yet"
                              : m->kindf == 3 && !addins ? "No addins in the catalog yet" : "Everything here is already installed");
     }
     else if (!strcmp(key, "nav_prev")) snprintf(b, n, "%d", d < 0 && m->page > 0);
@@ -4685,14 +4792,14 @@ static int mgr_get_param(void *inst, const char *key, char *b, int n) {
             char st[32], tg[96];
             spaced(p->style, st, sizeof st);
             spaced(p->tags, tg, sizeof tg);
-            snprintf(b, n, "%s%s%s%s%s", p->author, st[0] ? "  \xc2\xb7  " : "", st, tg[0] ? "  \xc2\xb7  " : "", tg);
+            snprintf(b, n, "%s%s%s%s%s%s", p->closed ? "Closed source  \xc2\xb7  " : "", p->author, st[0] ? "  \xc2\xb7  " : "", st, tg[0] ? "  \xc2\xb7  " : "", tg);
         } else snprintf(b, n, "0");
     }
     else if (!strcmp(key, "tag_txt")) snprintf(b, n, "#%s", m->tag);
     else if (!strcmp(key, "d_shot")) snprintf(b, n, "%d", d >= 0 ? 1 + shot(m->pkg[d].id) : 0);   /* 0 hidden, 1 none */
     else if (key[0] == 'd' && key[1] == '_' && d < 0)   /* no detail view: option params at 0 (hidden), text blank */
         snprintf(b, n, !strcmp(key, "d_state") || !strcmp(key, "d_inst") || !strcmp(key, "d_cpuk") || !strcmp(key, "d_testk") ||
-                       !strcmp(key, "d_wnk") || (!strncmp(key, "d_tag", 5) && key[5] != 't') || !strcmp(key, "d_more") ? "0" : " ");
+                       !strcmp(key, "d_wnk") || !strcmp(key, "d_src") || (!strncmp(key, "d_tag", 5) && key[5] != 't') || !strcmp(key, "d_more") ? "0" : " ");
     else if (!strcmp(key, "d_name")) snprintf(b, n, "%s", m->pkg[d].name);
     else if (!strcmp(key, "d_init") || !strcmp(key, "d_inst")) card_field(m, d, key + 2, b, n);
     else if (!strcmp(key, "d_state")) snprintf(b, n, "%d", card_state(m, d));
@@ -4726,8 +4833,21 @@ static int mgr_get_param(void *inst, const char *key, char *b, int n) {
     else if (!strcmp(key, "d_f_tested")) {
         const char *t = m->pkg[d].tested;
         snprintf(b, n, "%s", !t[0] ? "not yet" : !strncmp(t, "Akai ", 5) ? t + 5 : t);
-    } else if (!strncmp(key, "d_sum", 5) && key[5] >= '1' && key[5] <= '4')
-        wrap_line(m->pkg[d].summary, key[5] - '1', 4, 100, b, n);
+    } else if (!strcmp(key, "d_src")) snprintf(b, n, "%d", m->pkg[d].closed);
+    else if (!strncmp(key, "d_sum", 5) && key[5] >= '1' && key[5] <= '4') {
+        if (m->pkg[d].closed) snprintf(b, n, " ");
+        else wrap_line(m->pkg[d].summary, key[5] - '1', 4, 100, b, n);
+    } else if (!strncmp(key, "d_csum", 6) && key[6] >= '1' && key[6] <= '2') {   /* closed: two lines of summary, under the two about its source */
+        if (!m->pkg[d].closed) snprintf(b, n, " ");
+        else wrap_line(m->pkg[d].summary, key[6] - '1', 2, 100, b, n);
+    } else if (!strcmp(key, "d_closed1"))
+        snprintf(b, n, "%s", m->pkg[d].closed ? "CLOSED SOURCE  \xc2\xb7  The code is private: nobody outside the developer can read or rebuild it." : " ");
+    else if (!strcmp(key, "d_closed2")) {
+        const pkg_t *p = &m->pkg[d];
+        if (!p->closed || !p->flagged) snprintf(b, n, " ");
+        else if (p->flags[0]) snprintf(b, n, "It asks the system for: %s", p->flags);
+        else snprintf(b, n, "Found in it: no network use, running programs or system changes");
+    }
     else if (!strcmp(key, "d_wnk")) snprintf(b, n, "%d", m->pkg[d].wn_kind);   /* 0 hidden, 1 notes, 2 fallback */
     else if (!strcmp(key, "d_wn_head")) snprintf(b, n, "WHAT'S NEW IN %s", m->pkg[d].latest);
     else if (!strcmp(key, "d_tags_head")) snprintf(b, n, "%s", m->pkg[d].alltags[0] ? "TAGS  \xc2\xb7  TAP ONE TO FIND SIMILAR PLUGINS" : " ");
@@ -4743,7 +4863,8 @@ static int mgr_get_param(void *inst, const char *key, char *b, int n) {
                !strcmp(key, "update_all") || !strcmp(key, "apply") || !strcmp(key, "noop") || !strcmp(key, "d_back") ||
                !strcmp(key, "d_act") || !strcmp(key, "d_more") || !strcmp(key, "d_reinstall") || !strcmp(key, "d_remove") ||
                !strcmp(key, "tag_clear") || !strcmp(key, "confirm_cancel") || !strcmp(key, "confirm_go") || !strcmp(key, "target_next") || !strcmp(key, "theme_btn") ||
-               !strcmp(key, "az_btn") || !strncmp(key, "az_pick", 7) ||
+               !strcmp(key, "az_btn") || !strncmp(key, "az_pick", 7) || !strcmp(key, "cwarn_cancel") || !strcmp(key, "cwarn_go") ||
+               !strcmp(key, "src_btn") || (!strncmp(key, "src_pick", 8) && key[8]) ||
                !strcmp(key, "menu_close") || !strcmp(key, "kind_btn") || !strcmp(key, "sort_btn") ||
                !strcmp(key, "search_btn") || !strcmp(key, "q_clear") || !strncmp(key, "k_", 2) ||
                ((!strncmp(key, "kind_pick", 9) || !strncmp(key, "sort_pick", 9)) && key[9])) snprintf(b, n, "0");
