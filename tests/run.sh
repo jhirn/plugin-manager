@@ -987,6 +987,18 @@ for x, y in [(0, 0), (640, 400), (100, 700), (1279, 799), (300, 90)]:
     assert l[(y * lw + x) * 3:(y * lw + x) * 3 + 3] == p[(by * pw + bx) * 3:(by * pw + bx) * 3 + 3], (x, y)
 assert len(set(l[i:i + 3] for i in range(0, len(l), 3 * 97))) > 8   # text and the bar were drawn, not just a fill
 EOP
+# the panel mounting from the device tree: 90 (MPC X, X SE, XL) is drawn the other way up from 270 (every other model)
+frame() { /tmp/splash --ppm "$1" --names /tmp/names --state "2${TB}5${TB}install${TB}model-72${TB}1.0.0"; }
+/tmp/splash --ppm /tmp/r270.ppm --rot 270 --names /tmp/names --state "2${TB}5${TB}install${TB}model-72${TB}1.0.0"
+! cmp -s /tmp/r270.ppm /tmp/p.ppm
+rm -rf /tmp/dt; mkdir -p /tmp/dt/g1 "/tmp/dt/g2/dsi@fde20000/panel@0" /tmp/dt/usual
+printf "\000\000\000\132" > /tmp/dt/g1/inmusic,panel-rotation
+printf "\000\000\000\132" > "/tmp/dt/g2/dsi@fde20000/panel@0/rotation"
+printf "\000\000\001\016" > /tmp/dt/usual/inmusic,panel-rotation
+for d in g1 g2; do PM_SPLASH_DT=/tmp/dt/$d frame /tmp/dt.ppm; cmp /tmp/dt.ppm /tmp/r270.ppm || { echo "FAIL: panel rotation 90 ($d)"; exit 1; }; done
+PM_SPLASH_DT=/tmp/dt/usual frame /tmp/dt.ppm; cmp /tmp/dt.ppm /tmp/p.ppm || { echo "FAIL: panel rotation 270"; exit 1; }
+PM_SPLASH_DT=/tmp/dt/none frame /tmp/dt.ppm; cmp /tmp/dt.ppm /tmp/p.ppm || { echo "FAIL: no panel rotation"; exit 1; }
+PM_SPLASH_ROT=90 PM_SPLASH_DT=/tmp/dt/g1 frame /tmp/dt.ppm; cmp /tmp/dt.ppm /tmp/p.ppm || { echo "FAIL: PM_SPLASH_ROT"; exit 1; }
 for st in "1${TB}1${TB}remove${TB}x${TB}" "3${TB}3${TB}start${TB}${TB}" "1${TB}2${TB}register${TB}loc-0${TB}" "9${TB}2${TB}theme${TB}${TB}" "x" "0" "1${TB}0${TB}move${TB}${TB}" "1${TB}1${TB}install${TB}$(head -c 300 /dev/zero | tr "\0" W)${TB}1"; do
   /tmp/splash --ppm /tmp/x.ppm --state "$st"
 done
