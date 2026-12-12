@@ -34,8 +34,9 @@ def layout_rows():
         b(732, t + 23, "noop", "badge_beta.svg", 64, 26, k + "chan:beta")
         b(836, t + 23, "noop", "badge_cpu.svg", 112, 26, k + "cpu:on")
         b(752, t + 58, "noop", "badge_old.svg", 104, 26, k + "old:on")
-        b(912, t + 58, "noop", "badge_tested.svg", 200, 26, k + "tested:on")
-        out.append('readout box=0 w=166 h=26 cx=924 cy=%d label="" key=%stested_txt tsize=22 tcolor=7fd6a8 talign=left tpad=0 when=%stested:on' % (t + 58, k, k))
+        b(764, t + 58, "noop", "badge_closed.svg", 128, 26, k + "src:closed")   # never with "old": the engine hides that one
+        b(940, t + 58, "noop", "badge_tested.svg", 200, 26, k + "tested:on")
+        out.append('readout box=0 w=166 h=26 cx=952 cy=%d label="" key=%stested_txt tsize=22 tcolor=7fd6a8 talign=left tpad=0 when=%stested:on' % (t + 58, k, k))
         out.append('readout box=0 w=90 h=36 cx=950 cy=%d label="" key=%sver tsize=34 tcolor=ececed talign=left tpad=0' % (t + 23, k))
         out.append('readout box=0 w=64 h=22 cx=1014 cy=%d label="" key=%sfrom tsize=22 tcolor=f0b44a talign=left tpad=0' % (t + 25, k))
         for st, img in (("install", "btn_install"), ("update", "btn_update"), ("installed", "btn_installed"), ("q_install", "btn_q_install"),

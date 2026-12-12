@@ -58,6 +58,29 @@ static void details(void) {
   printf("\n");
 }
 
+static int card_of(const char *name) {   /* the card row showing that plugin, 0 none */
+  for (int r = 1; r <= 5; r++) {
+    char k[16];
+    snprintf(k, sizeof k, "card%d_1", r);
+    if (!strcmp(get(k), name)) return r;
+  }
+  return 0;
+}
+static const char *card_state_of(const char *name) {
+  char k[16];
+  snprintf(k, sizeof k, "r%d_state", card_of(name));
+  return get(k);
+}
+static void closed_cards(const char *title) {   /* name, the closed badge and the info line of every card */
+  printf("%s:", title);
+  for (int r = 1; r <= 5; r++) {
+    char k[16], s[16], v[16], i[16];
+    snprintf(k, sizeof k, "card%d_1", r); snprintf(s, sizeof s, "r%d_src", r); snprintf(v, sizeof v, "r%d_vis", r); snprintf(i, sizeof i, "r%d_meta", r);
+    if (!strcmp(get(v), "1")) printf(" [%s src=%s %s]", get(k), get(s), get(i));
+  }
+  printf("\n");
+}
+
 static void prompt(void) {
   printf("  confirm=%s |%s|%s|\n", get("confirm"), get("confirm_txt1"), get("confirm_txt2"));
 }
@@ -108,6 +131,63 @@ int main(int argc, char **argv) {
     printf("loc%d: vis=%s ok=%s bar=%s |%s|%s|%s| reg=%s\n", i, get(k), get(ok), get(bar), get(nm), get(in), get(st), get(rg));
   }
   printf("locfoot: %s\n", get("loc_foot"));
+  if (argc > 1 && !strcmp(argv[1], "closed")) {   /* free closed-source plugins: the mark, the filter and the warning before an install */
+    const char *what = argc > 2 ? argv[2] : "all";
+    static const char *const tabs[] = {"DISCOVER", "INSTALLED", "UPDATES"};
+    for (int t = 0; t < 3; t++) {
+      char n[2] = {(char)('0' + t), 0};
+      set("tab", n);
+      closed_cards(tabs[t]);
+    }
+    set("tab", "0");
+    if (!strcmp(what, "all")) {
+      static const char *const picks[] = {"src_pick2", "src_pick3", "src_pick1"};
+      for (int k = 0; k < 3; k++) {
+        press("src_btn");
+        printf("menu: open=%s hl=%s\n", get("src_open"), get("src_hl"));
+        press(picks[k]);
+        printf("filter %s: open=%s\n", get("src_txt"), get("src_open"));
+        closed_cards("FILTERED");
+      }
+      int r = card_of("Closedy");
+      char k[24], o[24];
+      snprintf(k, sizeof k, "r%d_act", r);
+      snprintf(o, sizeof o, "r%d_open", r);
+      press(o);
+      printf("detail: src=%s |%s|%s|%s|%s|%s|\n", get("d_src"), get("d_closed1"), get("d_closed2"), get("d_csum1"), get("d_csum2"), get("d_sum1"));
+      press("d_back");
+      press(k);
+      printf("INSTALL: cwarn=%s apply_state=%s\n", get("cwarn"), get("apply_state"));
+      set("tab", "1");   /* the warning takes every tap until it is answered */
+      press("apply");
+      printf("behind it: cwarn=%s tab=%s apply_state=%s\n", get("cwarn"), get("tab"), get("apply_state"));
+      press("cwarn_cancel");
+      printf("CANCEL: cwarn=%s apply_state=%s state=%s\n", get("cwarn"), get("apply_state"), card_state_of("Closedy"));
+      press(k);
+      printf("INSTALL again: cwarn=%s\n", get("cwarn"));
+      press("cwarn_go");
+      printf("accepted: cwarn=%s apply_state=%s state=%s\n", get("cwarn"), get("apply_state"), card_state_of("Closedy"));
+      set("tab", "2");
+      snprintf(k, sizeof k, "r%d_act", card_of("Closedold"));
+      press(k);
+      printf("UPDATE: cwarn=%s state=%s\n", get("cwarn"), card_state_of("Closedold"));
+      press("apply");
+      wait_for("apply_state", "3");
+      printf("prepared: apply_state=%s\n", get("apply_state"));
+      press(k);   /* cancel the queued update, then ask to remove: no warning either */
+      snprintf(o, sizeof o, "r%d_more", card_of("Closedold"));
+      press(o);
+      snprintf(o, sizeof o, "r%d_remove", card_of("Closedold"));
+      press(o);
+      printf("REMOVE: cwarn=%s state=%s\n", get("cwarn"), card_state_of("Closedold"));
+    } else if (!strcmp(what, "web")) {
+      http("POST", "/api/queue?id=closedy&do=install", "X-PM: 1\r\n");
+      http("POST", "/api/queue?id=closedy&do=install&accept=closed", "X-PM: 1\r\n");
+      http_get("/api/state");
+      printf("screen: cwarn=%s\n", get("cwarn"));
+    }
+    e->destroy(m); return 0;
+  }
   if (argc > 1 && !strcmp(argv[1], "webfiles")) {   /* ROMs into a folder the installed plugin's user_files names, and nowhere else */
     const char *ok = "X-PM: 1\r\nContent-Length: 4\r\n\r\nabcd";   /* the body rides after the headers */
     http_get("/api/state");

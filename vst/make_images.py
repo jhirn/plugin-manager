@@ -8,6 +8,7 @@ import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "images")
 BG, PANEL, LINE, INK, DIM, MUTED = "#0c0c0d", "#151517", "#26272a", "#ececed", "#9da1a7", "#b4b7bc"
 RED, AMBER, AMBER_TX, GREEN = "#e0342c", "#f0a830", "#f0b44a", "#7fd6a8"
+PURPLE, PURPLE_TX = "#7245c4", "#c3a6ff"   # closed source, as on the catalog site
 FONT = "font-family=\"Titillium Web\""
 
 
@@ -73,7 +74,7 @@ def main():
         + '<rect x="1036" y="15" width="1" height="30" fill="#2e3034"/>'
         + text(1056, 26, "INSTALL TO", 14, MUTED, 600, spacing=1)
         + '<rect x="1056" y="37" width="200" height="5" rx="2.5" fill="#2a2b2f"/>'
-        + '<rect x="24" y="64" width="580" height="56" rx="8" fill="%s" stroke="%s"/>' % (PANEL, LINE)
+        + '<rect x="24" y="64" width="480" height="56" rx="8" fill="%s" stroke="%s"/>' % (PANEL, LINE)
         + '<rect y="556" width="1280" height="72" fill="%s"/><rect y="556" width="1280" height="1" fill="%s"/>' % (PANEL, LINE)
         + '<rect x="206" y="576" width="1" height="32" fill="#2e3034"/>')
     # the LOCATIONS tab: header, footer, four row panels and the usable / not usable pills
@@ -178,9 +179,9 @@ def main():
     svg("tag_pill.svg", 212, 34, '<rect x="0.5" y="0.5" width="211" height="33" rx="17" fill="#1d1e21" stroke="#3a3c41"/>')
     svg("tag_hit.svg", 212, 34, '<rect width="212" height="34" fill="#000" fill-opacity="0"/>')
     # the header's tag-search chip (in place of the kind pills while a tag search is on); tapping it clears the search
-    svg("chip.svg", 184, 44, '<rect x="0.5" y="0.5" width="183" height="43" rx="22" fill="#2a1514" stroke="#6b2a26"/>'
-        + '<path d="M155 17l10 10M165 17l-10 10" stroke="#ff9a93" stroke-width="2.2" stroke-linecap="round"/>')
-    svg("chip_hit.svg", 184, 44, '<rect width="184" height="44" fill="#000" fill-opacity="0"/>')
+    svg("chip.svg", 156, 44, '<rect x="0.5" y="0.5" width="155" height="43" rx="22" fill="#2a1514" stroke="#6b2a26"/>'
+        + '<path d="M127 17l10 10M137 17l-10 10" stroke="#ff9a93" stroke-width="2.2" stroke-linecap="round"/>')
+    svg("chip_hit.svg", 156, 44, '<rect width="156" height="44" fill="#000" fill-opacity="0"/>')
     button("btn_back.svg", 120, 48, "BACK", "none", INK, "left", stroke="#3a3c41", size=17)
     # card buttons
     button("btn_install.svg", 196, 56, "INSTALL", RED, "#ffffff", "down")
@@ -207,20 +208,23 @@ def main():
     badge("badge_beta.svg", 64, "Beta", AMBER_TX, "#6b5220")
     badge("badge_cpu.svg", 112, "High CPU", AMBER_TX, "#6b5220", "warn")
     badge("badge_old.svg", 104, "Old install", "#c9ccd1", "#4a4c52")
+    svg("badge_closed.svg", 128, 26, '<rect x="0.5" y="0.5" width="127" height="25" rx="5" fill="%s" fill-opacity="0.18" stroke="%s"/>' % (PURPLE, PURPLE)
+        + text(64, 18, "CLOSED SOURCE", 13, PURPLE_TX, 700, anchor="middle", spacing=0.8))
     svg("badge_tested.svg", 200, 26, '<rect x="0.5" y="0.5" width="199" height="25" rx="5" fill="none" stroke="#2f5e46"/>'
         + icon("check", 9, 6, 14, GREEN, 3))
     svg("upd_badge.svg", 24, 24, '<circle cx="12" cy="12" r="12" fill="%s"/>' % AMBER)
     # tabs (the option names are drawn on top by the renderer)
-    svg("tab_off.svg", 190, 46, '<rect width="190" height="46" rx="6" fill="none"/>')
-    svg("tab_on.svg", 190, 46, '<rect x="0.5" y="0.5" width="189" height="45" rx="6" fill="#2a2b2f" stroke="#4a4c52"/>')
+    svg("tab_off.svg", 154, 46, '<rect width="154" height="46" rx="6" fill="none"/>')
+    svg("tab_on.svg", 154, 46, '<rect x="0.5" y="0.5" width="153" height="45" rx="6" fill="#2a2b2f" stroke="#4a4c52"/>')
     # the header's filter and sort dropdowns (agreed mockups 1-3; the value is live text), the ring while one is open,
     # and their menus: option names drawn in, the current one's highlight and the taps are separate
     caret = lambda x: '<path d="M%g 18h12l-6 8z" fill="%s"/>' % (x, DIM)
     pill = lambda w: '<rect x="0.5" y="0.5" width="%d" height="43" rx="22" fill="none" stroke="#3a3c41"/>' % (w - 1)
     svg("dd_filter.svg", 200, 44, pill(200) + icon("filter", 18, 12, 20, DIM, 2) + caret(170))
     svg("dd_sort.svg", 236, 44, pill(236) + icon("updown", 16, 12, 20, DIM, 2) + text(44, 28, "Sort", 17, DIM, 400) + caret(206))
+    svg("dd_src.svg", 128, 44, pill(128) + icon("lock", 12, 13, 18, DIM, 2) + caret(106))
     svg("card_hit.svg", 530, 70, '<rect width="530" height="70" fill="#000" fill-opacity="0"/>')   # a card's title and description
-    for w in (200, 236):
+    for w in (128, 200, 236):
         svg("dd_hit_%d.svg" % w, w, 44, '<rect width="%d" height="44" fill="#000" fill-opacity="0"/>' % w)
         svg("dd_open_%d.svg" % w, w, 44, '<rect x="1" y="1" width="%d" height="42" rx="21" fill="#ffffff" fill-opacity="0.06" stroke="%s" stroke-width="2"/>' % (w - 2, INK))
     def menu(name, w, title, items):
@@ -231,6 +235,10 @@ def main():
         svg("menu_hit_%d.svg" % (w - 14), w - 14, 46, '<rect width="%d" height="46" fill="#000" fill-opacity="0"/>' % (w - 14))
     menu("menu_kind.svg", 230, "SHOW", ("All", "Instruments", "Effects", "Addins"))
     menu("menu_sort.svg", 298, "SORT BY", ("Last updated", "Newest", "Most downloaded", "Name (A\u2013Z)"))
+    svg("menu_src.svg", 160, 182, '<rect x="1" y="1" width="158" height="180" rx="10" fill="#1d1e21" stroke="#3a3c41" stroke-width="2"/>'
+        + text(22, 28, "SOURCE", 12, "#7c8086", 700, spacing=1.2) + "".join(text(22, 66 + 46 * k, t, 17, INK, 600) for k, t in enumerate(("All", "Open", "Closed"))))
+    svg("menu_row_146.svg", 146, 46, '<rect width="146" height="46" rx="6" fill="#ffffff" fill-opacity="0.07"/><circle cx="126" cy="23" r="3.5" fill="%s"/>' % RED)
+    svg("menu_hit_146.svg", 146, 46, '<rect width="146" height="46" fill="#000" fill-opacity="0"/>')
     menu("menu_drive.svg", 298, "INSTALL TO", ("", "", "", ""))   # the drive menu: the names and free space are live text
     svg("disk_hit.svg", 216, 40, '<rect width="216" height="40" fill="#000" fill-opacity="0"/>')   # the storage readout opens the drive menu
     letters = ["#"] + [chr(65 + i) for i in range(26)] + ["ALL"]   # the A-Z filter menu: 28 cells drawn into one panel (10 columns x 3 rows), invisible hit buttons over them
@@ -258,6 +266,16 @@ def main():
         + text(33, 114, "MPC closes and opens again to apply:", 17, "#c9ccd1", 400)
         + '<rect x="33.5" y="192.5" width="573" height="55" rx="6" fill="#2a2210" stroke="#6b5220"/>'
         + text(50, 226, "Anything not saved in your project will be lost.", 17, AMBER_TX, 400))
+    # the warning before a closed-source plugin is installed (docs/CLOSED_SOURCE.md in mpc-vst-plugins has the wording)
+    svg("cwarn.svg", 640, 426, '<rect x="1" y="1" width="638" height="424" rx="12" fill="%s" stroke="%s" stroke-width="2"/>' % (PANEL, PURPLE)
+        + icon("warn", 33, 40, 30, AMBER, 2.2) + text(75, 64, "Closed-source plugins", 26, INK, 700)
+        + "".join(text(33, 112 + 27 * k, t, 17, "#c9ccd1", 400) for k, t in enumerate((
+            "The code of these plugins is private: nobody outside the developer",
+            "can read or rebuild it. OpenMPC checks the file\u2019s checksum, what it",
+            "asks the system for and its branding, but not what it does.",
+            "A plugin runs inside MPC with full access to the device and your",
+            "projects. Only install plugins from developers you trust."))))
+    button("btn_cinstall.svg", 280, 56, "INSTALL", RED, "#ffffff", "down", size=18)
     button("btn_cancel.svg", 280, 56, "CANCEL", "none", INK, None, stroke="#3a3c41", size=18)
     button("btn_restart.svg", 280, 56, "RESTART & APPLY", AMBER, "#1a1205", None, size=18)
     button("btn_change.svg", 130, 44, "CHANGE", "none", INK, None, stroke="#3a3c41", size=16)   # the restart prompt: next install location
@@ -267,9 +285,9 @@ def main():
     # search (agreed mockups 4, 5): the header's button and search chip, and the keyboard panel over the list and footer
     # with two compact match rows; every key is its own image with its letter drawn in
     svg("search_btn.svg", 56, 44, '<rect x="0.5" y="0.5" width="55" height="43" rx="22" fill="none" stroke="#3a3c41"/>' + icon("search", 17, 11, 22, INK, 2.2))
-    svg("chip_q.svg", 184, 44, '<rect x="0.5" y="0.5" width="183" height="43" rx="22" fill="#2a1514" stroke="#6b2a26"/>'
-        + icon("search", 12, 13, 18, "#ff9a93", 2.4) + '<path d="M155 17l10 10M165 17l-10 10" stroke="#ff9a93" stroke-width="2.2" stroke-linecap="round"/>')
-    for name, w in (("chip_hit_l.svg", 140), ("chip_hit_r.svg", 44), ("srow_hit.svg", 1086)):
+    svg("chip_q.svg", 156, 44, '<rect x="0.5" y="0.5" width="155" height="43" rx="22" fill="#2a1514" stroke="#6b2a26"/>'
+        + icon("search", 12, 13, 18, "#ff9a93", 2.4) + '<path d="M127 17l10 10M137 17l-10 10" stroke="#ff9a93" stroke-width="2.2" stroke-linecap="round"/>')
+    for name, w in (("chip_hit_l.svg", 112), ("chip_hit_r.svg", 44), ("srow_hit.svg", 1086)):
         svg(name, w, 56 if name == "srow_hit.svg" else 44, '<rect width="%d" height="56" fill="#000" fill-opacity="0"/>' % w)
     svg("kb_bg.svg", 1280, 504, '<rect width="1280" height="504" fill="%s"/>' % BG + '<rect y="163" width="1280" height="1" fill="#26272a"/>'
         + text(24, 474, "Results follow the current tab, filter and sort", 14, "#7c8086", 400))

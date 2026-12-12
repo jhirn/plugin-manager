@@ -27,6 +27,8 @@ MAP = {
     "f0a830": "e0a100", "f0b44a": "7a5600", "b88426": "b38200", "6b5220": "d9b45a", "2a2210": "fbf1d6",
     # green
     "7fd6a8": "1e7a52", "3fbf7f": "1f9a62", "2f5e46": "5fae88",
+    # purple: the closed-source mark (the edge stays, its text gets darker)
+    "c3a6ff": "5b34a8",
 }
 HEX = re.compile(r"#([0-9a-fA-F]{6})\b")
 TOKEN = re.compile(r"\b(tcolor|theme_[a-z_]+)=([0-9a-fA-F]{6})\b")

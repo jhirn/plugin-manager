@@ -16,8 +16,9 @@
  *
  * Orientation: the panels are portrait 800x1280 scanned out sideways (MPC rotates its landscape picture); like
  * force-shadow (DESIGN.md "Rendering orientation") everything is drawn in landscape coordinates through one put()
- * transform. A portrait mode is drawn rotated 90 degrees, a landscape one (MPC X) as is; PM_SPLASH_ROT=0|90|180|270
- * overrides that. Colours follow the Manager's own skin. */
+ * transform. Which way up the panel is mounted comes from the device tree (panel_rotation below): most models say 270
+ * and are drawn rotated 90 degrees; MPC X, X SE and XL say 90 and need 270. A landscape mode is drawn as is.
+ * PM_SPLASH_ROT=0|90|180|270 overrides all of that. Colours follow the Manager's own skin. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -301,10 +302,30 @@ static int write_image(const char *out, canvas_t *c) {
     return n > 4 && !strcmp(out + n - 4, ".png") ? write_png(out, c) : write_ppm(out, c);
 }
 
+/* The panel's mounting in degrees, as the MPC's device tree has it, or 0 if it says nothing: Gen1 has the root property MPC
+ * itself reads, Gen2 only the panel node's "rotation" (read from the MPC OS 3.10.0 update images). PM_SPLASH_DT: the tests'
+ * stand-in for /proc/device-tree. */
+static int panel_rotation(void) {
+    static const char *const prop[] = { "inmusic,panel-rotation", "dsi@fde20000/panel@0/rotation" };
+    const char *dt = getenv("PM_SPLASH_DT");
+    if (!dt || !*dt) dt = "/proc/device-tree";
+    for (unsigned i = 0; i < sizeof prop / sizeof *prop; i++) {
+        char path[512];
+        unsigned char b[4];
+        snprintf(path, sizeof path, "%s/%s", dt, prop[i]);
+        FILE *f = fopen(path, "rb");
+        if (!f) continue;
+        size_t n = fread(b, 1, 4, f);
+        fclose(f);
+        if (n == 4) return (int)((uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3]);
+    }
+    return 0;
+}
 static int auto_rot(int bw, int bh) {
     const char *e = getenv("PM_SPLASH_ROT");
     if (e && *e) { int r = atoi(e); if (r == 0 || r == 90 || r == 180 || r == 270) return r; }
-    return bh > bw ? 90 : 0;
+    if (bh <= bw) return 0;
+    return panel_rotation() == 90 ? 270 : 90;
 }
 static void setup(canvas_t *c, uint32_t *px, int bw, int bh, int stride, int rot) {
     c->px = px; c->bw = bw; c->bh = bh; c->stride = stride; c->rot = rot;

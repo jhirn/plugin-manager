@@ -408,6 +408,14 @@
    ]
   },
   {
+   "key": "r1_src",
+   "name": "Card 1 source",
+   "options": [
+    "open",
+    "closed"
+   ]
+  },
+  {
    "key": "r1_cpu",
    "name": "Card 1 CPU",
    "options": [
@@ -555,6 +563,14 @@
     "none",
     "stable",
     "beta"
+   ]
+  },
+  {
+   "key": "r2_src",
+   "name": "Card 2 source",
+   "options": [
+    "open",
+    "closed"
    ]
   },
   {
@@ -708,6 +724,14 @@
    ]
   },
   {
+   "key": "r3_src",
+   "name": "Card 3 source",
+   "options": [
+    "open",
+    "closed"
+   ]
+  },
+  {
    "key": "r3_cpu",
    "name": "Card 3 CPU",
    "options": [
@@ -858,6 +882,14 @@
    ]
   },
   {
+   "key": "r4_src",
+   "name": "Card 4 source",
+   "options": [
+    "open",
+    "closed"
+   ]
+  },
+  {
    "key": "r4_cpu",
    "name": "Card 4 CPU",
    "options": [
@@ -1005,6 +1037,14 @@
     "none",
     "stable",
     "beta"
+   ]
+  },
+  {
+   "key": "r5_src",
+   "name": "Card 5 source",
+   "options": [
+    "open",
+    "closed"
    ]
   },
   {
@@ -9320,6 +9360,106 @@
    "name": "Setting: get the new thumbnails",
    "type": "trigger",
    "momentary": true
+  },
+  {
+   "key": "src_btn",
+   "name": "Source menu",
+   "type": "trigger",
+   "momentary": true
+  },
+  {
+   "key": "src_open",
+   "name": "Source menu open",
+   "options": [
+    "off",
+    "on"
+   ]
+  },
+  {
+   "key": "src_hl",
+   "name": "Source menu selection",
+   "options": [
+    "none",
+    "All",
+    "Open",
+    "Closed"
+   ]
+  },
+  {
+   "key": "src_txt",
+   "name": "Source filter",
+   "type": "readout",
+   "display": "string"
+  },
+  {
+   "key": "src_pick1",
+   "name": "Source 1",
+   "type": "trigger",
+   "momentary": true
+  },
+  {
+   "key": "src_pick2",
+   "name": "Source 2",
+   "type": "trigger",
+   "momentary": true
+  },
+  {
+   "key": "src_pick3",
+   "name": "Source 3",
+   "type": "trigger",
+   "momentary": true
+  },
+  {
+   "key": "cwarn",
+   "name": "Closed-source warning",
+   "options": [
+    "off",
+    "on"
+   ]
+  },
+  {
+   "key": "cwarn_cancel",
+   "name": "Closed warning cancel",
+   "type": "trigger",
+   "momentary": true
+  },
+  {
+   "key": "cwarn_go",
+   "name": "Closed warning install",
+   "type": "trigger",
+   "momentary": true
+  },
+  {
+   "key": "d_src",
+   "name": "Detail source",
+   "options": [
+    "off",
+    "on"
+   ]
+  },
+  {
+   "key": "d_closed1",
+   "name": "Detail closed line",
+   "type": "readout",
+   "display": "string"
+  },
+  {
+   "key": "d_closed2",
+   "name": "Detail closed flags",
+   "type": "readout",
+   "display": "string"
+  },
+  {
+   "key": "d_csum1",
+   "name": "Detail closed summary 1",
+   "type": "readout",
+   "display": "string"
+  },
+  {
+   "key": "d_csum2",
+   "name": "Detail closed summary 2",
+   "type": "readout",
+   "display": "string"
   }
  ]
 }
