@@ -191,6 +191,16 @@ test -f "/nvme/Synths/acme - VST - Oldie/oldie.so"   # the old copy stays: saved
 ! test -e "/nvme/VST2 Plugins/acme - VST - RomsOnly"
 grep -qF "\"uid\": \"0x4f6c6469\"" "/nvme/VST2 Plugins/acme - VST - Oldie/plugin.json"
 grep -qF "\"file64\": \"oldie.so\"" "/nvme/VST2 Plugins/acme - VST - Oldie/plugin.json"
+# #81: "VST2 Plugins" itself listed as a content location (3.10.1 does): the skin just installed there is not an old copy, nothing is set aside
+# in it by either run; the old Synths-era skin still is
+sed -i "s|</SynthContentLocations>|<Location>/nvme/VST2 Plugins</Location></SynthContentLocations>|" /data/Settings/MPC/MPC.settings
+grep -qF "<Location>/nvme/VST2 Plugins</Location>" /data/Settings/MPC/MPC.settings
+mkdir -p "/nvme/Synths/acme - VST - Oldie/Plugin Skins" && echo old > "/nvme/Synths/acme - VST - Oldie/Plugin Skins/TUI.json"
+ARCH=aarch64 sh /tmp/openmpc-pm/vst2.sh --json "/nvme/VST2 Plugins/acme - VST - Oldie" > /tmp/vst2-loc.out; grep -qF "SKIN  acme - VST - Oldie: old skin in /nvme/Synths set aside" /tmp/vst2-loc.out
+if grep -qF "old skin in /nvme/VST2 Plugins" /tmp/vst2-loc.out; then cat /tmp/vst2-loc.out; echo "FAIL #81: the --json run set the fresh VST2 skin aside"; exit 1; fi
+ARCH=aarch64 sh /tmp/openmpc-pm/vst2.sh --apply > /tmp/vst2-loc2.out; if grep -qF "old skin in /nvme/VST2 Plugins" /tmp/vst2-loc2.out; then cat /tmp/vst2-loc2.out; echo "FAIL #81: the move set the fresh VST2 skin aside"; exit 1; fi
+test -f "/nvme/VST2 Plugins/acme - VST - Oldie/Plugin Skins/TUI.json" || { echo "FAIL #81: the fresh skin is gone"; exit 1; }
+if test -e "/nvme/VST2 Plugins/acme - VST - Oldie/Plugin Skins.vst2-moved"; then echo "FAIL #81: Plugin Skins.vst2-moved in VST2 Plugins"; exit 1; fi
 # #46: the plugin.json step never names a binary that is not in the folder. A universal package brings its own plugin.json
 # (file32 + file64); the element found for it (here plugin-meta.xml, on the One+ of the report, the old MPC.settings entry) names another file.
 J="/nvme/VST2 Plugins/acme - VST - Uni"; mkdir -p "$J"; echo so > "$J/uni-arm32.so"; echo so > "$J/uni-arm64.so"
