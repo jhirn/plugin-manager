@@ -1051,7 +1051,7 @@ printf "#!/bin/sh\nexit 1\n" > /tmp/sp/ctl
 r=0; /tmp/splash /tmp/sp/progress 2>/dev/null || r=$?; [ "$r" = 3 ] || { echo "FAIL: a failing splashctl ($r)"; exit 1; }
 unset PM_SPLASHCTL PM_SPLASH_SOCK
 r=0; /tmp/splash /tmp/no-such-progress 2>/tmp/splash.err || r=$?
-[ "$r" = 3 ] && grep -q "card0" /tmp/splash.err   # no display (or one in use): gives up at once, apply.sh carries on
+[ "$r" = 3 ] && grep -q "no connected display" /tmp/splash.err   # no display (or one in use): gives up at once, apply.sh carries on
 echo "splash OK"
 fi # splash
 '
