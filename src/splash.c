@@ -1,6 +1,7 @@
 /* OpenMPC Plugin Manager update screen: what apply.sh is doing, on the MPC's own display, while MPC is stopped.
  *
  *   openmpc-pm-splash PROGRESS [NAMES]                     draw on the display until apply.sh stops it
+ *   openmpc-pm-splash --page [DIR]                         the Manager itself, full screen (src/screen.c)
  *   openmpc-pm-splash --ppm OUT[.png] [--size WxH] [--rot R] [--tick N] [--state LINE] [--names FILE]    one frame to a PPM
  *
  * PROGRESS is apply.sh's progress file: one line "step<TAB>of<TAB>act<TAB>id<TAB>version" (act: install, remove,
@@ -569,7 +570,10 @@ static int on_display(const char *prog_path, const char *names) {
     return 0;
 }
 
+#include "screen.c"
+
 int main(int argc, char **argv) {
+    if (argc > 1 && !strcmp(argv[1], "--page")) return page_screen(argc > 2 ? argv[2] : NULL);
     if (argc > 1 && argv[1][0] == '-') return offline(argc, argv);
     if (argc < 2) { fprintf(stderr, "usage: %s PROGRESS [NAMES] | --ppm OUT[.png] ...\n", argv[0]); return 2; }
     parent = getppid(); t0 = time(NULL);

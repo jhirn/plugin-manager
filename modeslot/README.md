@@ -10,6 +10,8 @@ A small `LD_PRELOAD` library for MPC OS 3.10.1 on Gen2 (aarch64) and on Gen1 MPC
 | Gen1 MPC (Live, Live II, One, X, Key 61/37) | 3.10.1, `3.10.1.12 (f088e9c8427)` | `851d050e…53d4` | `src/profiles_a32.h` | `check`, qemu tests, installs on the real binary (`real_mpc_test.sh`); no device yet |
 | Force | 3.10.1 final, same version note, snapshot 20261107130300 | `1d935334…e4e0` | `src/profiles_a32.h` | `check`, qemu tests, installs on the real binary (`real_mpc_test.sh`); no device yet |
 
+**A 3.11 or later build without a profile:** the Plugin Manager app uses Akai's launchers (mpc-sdk `features/code/launchers`). The library tells the app's start script whether it made the slot (`OMM_SLOT=installed` or `refused`). When refused, `app/pm-app-start.sh` puts a tile in MPC's `Launchers` folder, and `app/pm-screen.sh` stops MPC and shows the Manager full screen (`src/screen.c`, DESIGN.md "Full screen on MPC OS 3.11"). When installed, it removes such a tile, so MENU has one.
+
 3.10.1 is the minimum on both generations. The Force's 3.10.1.8 pre-release is a different build and is refused.
 
 **Status:**
