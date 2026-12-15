@@ -2376,8 +2376,9 @@ static void probe_device(device_t *d) {
                 if (q == 3 && bin[0]) break;
                 char *k = strstr(js, keys[q]);
                 if (k && (k = strchr(k + strlen(keys[q]), ':')) && (k = strchr(k, '"'))) {
-                    char *e = strchr(++k, '"');
-                    if (e && (size_t)(e - k) < lens[q]) { memcpy(outs[q], k, e - k); outs[q][e - k] = 0; }
+                    /* decoded as JSON: a tool that escapes non-ASCII writes "\u03c0MorpH", which is the name "πMorpH" (open-mpc/plugin-manager#89) */
+                    outs[q][0] = 0;
+                    if (!jstr(k, outs[q], lens[q])) outs[q][0] = 0;
                 }
             }
             free(js);

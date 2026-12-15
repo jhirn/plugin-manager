@@ -167,8 +167,12 @@ H="/nvme/VST2 Plugins/acme - VST - Handcopy"; mkdir -p "$H"; echo so > "$H/hc-ar
 printf '"'"'{"name": "Handcopy", "uid": "0x48616e64", "file32": "hc-arm32.so", "file64": "hc-arm64.so"}'"'"' > "$H/plugin.json"
 K="/nvme/VST2 Plugins/acme - VST - Sdkish"; mkdir -p "$K/VST"; echo so > "$K/VST/sdk-arm64.so"; echo so > "$K/VST/sdk-arm32.so"
 printf '"'"'{"name": "Sdkish", "uid": "SdKi", "format": "vst2", "file32": "VST/sdk-arm32.so", "file64": "VST/sdk-arm64.so"}'"'"' > "$K/plugin.json"
+# #89: a plugin.json written by a tool that escapes non-ASCII (the name is "\u03c0MorpH"): the plugin is named "πMorpH", not the escape text
+P="/nvme/VST2 Plugins/acme - VST - πMorpH"; mkdir -p "$P"; echo so > "$P/pimorph-arm64.so"
+printf '"'"'{\n  "name": "\\u03c0MorpH",\n  "uid": "0x50694d48",\n  "file32": "pimorph-arm64.so",\n  "file64": "pimorph-arm64.so"\n}\n'"'"' > "$P/plugin.json"
 /tmp/drive_addins links > /tmp/vst2.out
 grep -qE "^plugin: Handcopy uid=48616e64 file=/nvme/VST2 Plugins/acme - VST - Handcopy/hc-arm(32|64).so$" /tmp/openmpc-pm/device.txt || { grep "^plugin:" /tmp/openmpc-pm/device.txt; exit 1; }
+grep -qE "^plugin: πMorpH uid=50694d48 file=/nvme/VST2 Plugins/acme - VST - πMorpH/pimorph-arm64.so$" /tmp/openmpc-pm/device.txt || { grep "^plugin:" /tmp/openmpc-pm/device.txt; echo "FAIL #89: the escaped name was not decoded"; exit 1; }
 ! grep -q "^plugin: .*Newbie" /tmp/openmpc-pm/device.txt   # a plugin.json naming no binary is not counted
 # the Akai SDK layout (Acid 3, Crate Digger 2): the binary in VST/, plugin.json naming VST/<so>: listed with that file
 grep -qE "^plugin: Sdkish uid=SdKi file=/nvme/VST2 Plugins/acme - VST - Sdkish/VST/sdk-arm(32|64).so$" /tmp/openmpc-pm/device.txt || { grep "^plugin:" /tmp/openmpc-pm/device.txt; exit 1; }
