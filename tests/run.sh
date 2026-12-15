@@ -84,6 +84,19 @@ rm -f /tmp/fx-restore-fail
 rm -rf /media /sdcard /nvme /synths /data /tmp/openmpc-pm /tmp/pm-mounts; mkdir -p /media
 sh tests/devices/mpc-one.sh && sh tests/addins.sh && /tmp/drive_addins addins > /tmp/addins-x86.out
 [ ! -e /tmp/fx-restore-marker ] || { echo "FAIL: Addin Restore installed on a CPU it is not for"; exit 1; }
+# an addin zip put in local-plugins installs as an addin, into /data/mpc-addins/<its id>: it was treated as a plugin and its
+# installer refused the VST2 Plugins path (a Live III, local zip of the Plugin Manager app)
+rm -rf /media /sdcard /nvme /synths /data /tmp/openmpc-pm /tmp/pm-mounts; mkdir -p /media
+sh tests/devices/mpc-one.sh && sh tests/addins.sh
+LD=$(dirname "$(find /media -type d -name Synths 2>/dev/null | head -n 1)")/local-plugins
+mkdir -p "$LD"; cp /p/vst/build/tests/Delta-addin-1.0.0-mpc-armv7.zip "$LD/Local-delta.zip"
+/tmp/drive_addins one Local-delta 3 > /tmp/addins-local.out
+grep -q "apply_state 3" /tmp/addins-local.out || { cat /tmp/addins-local.out /tmp/openmpc-pm/manager.log; exit 1; }
+grep -q "/install.sh'"'"' -y -n -t '"'"'/data/mpc-addins/delta-addin'"'"'" /tmp/openmpc-pm/apply.sh || { cat /tmp/openmpc-pm/apply.sh; echo "FAIL: a local addin zip is not installed as an addin"; exit 1; }
+ADDIN_INSTALL_TEST=1 sh /tmp/openmpc-pm/apply.sh   # test mode: the container is not an ARM device, and has no systemd
+grep -q "^local-delta-addin|ok|install" /tmp/openmpc-pm/result || { cat /tmp/openmpc-pm/result /tmp/openmpc-pm/apply.log; exit 1; }
+[ -f /data/mpc-addins/delta-addin/addin.manifest ] || { echo "FAIL: the local addin is not in /data/mpc-addins/delta-addin"; exit 1; }
+rm -rf "$LD"
 echo "addins OK (Addin Restore: installed on aarch64, skipped elsewhere, a failure does not stop the addin)"
 fi # addins
 if want links; then
