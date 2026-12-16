@@ -30,7 +30,7 @@ trap 'rm -rf "$STAGE"' EXIT
 cp "$SO" "$STAGE/modeslot.so"
 cp "$DAEMON" "$STAGE/openmpc-pm-daemon"
 cp "$SPLASH" "$STAGE/openmpc-pm-splash"
-cp app/pm-app-start.sh ../vst/TitilliumWeb-SemiBold.ttf ../vst/TitilliumWeb-Bold.ttf \
+cp app/pm-app-start.sh app/pm-screen.sh ../vst/TitilliumWeb-SemiBold.ttf ../vst/TitilliumWeb-Bold.ttf \
    ../vst/OFL-TitilliumWeb.txt "$STAGE/"
 [ -d "$SKIN.dark" ] || { echo "no dark skin beside $SKIN: build with vst/build_themes.sh" >&2; exit 1; }
 tar cf "$STAGE/pm-skin.tar" -C "$(dirname "$SKIN")" "Plugin Skins" "Plugin Skins.dark"
@@ -38,7 +38,7 @@ python3 make_page.py "$STAGE/page.png" >/dev/null
 python3 make_page.py --icon "$STAGE/icon.png" addin/openmpc-logo.png >/dev/null
 cp app/addin.manifest "$STAGE/"
 python3 "$MPC_VST/tools/release_addin.py" --dir "$STAGE" --version "$VERSION" --license MIT --repo open-mpc/plugin-manager \
-    --about "The Open MPC Plugin Manager as an app: a Plugin Manager tile in MENU, full screen, and the web page on port 8790, without the plugin (Gen2, Gen1 MPC and Force: MPC OS 3.10.1 and 3.11.0)." \
-    --requires "MPC OS 3.10.1 or 3.11.0. Addin Restore (PATCHES in the Plugin Manager, installed with this app by the Manager) so the app comes back after a reboot." \
+    --about "The Open MPC Plugin Manager as an app: a Plugin Manager tile in MENU, full screen, and the web page on port 8790, without the plugin (Gen2, Gen1 MPC and Force: MPC OS 3.10.1 and 3.11.0, and later builds through Akai's launchers)." \
+    --requires "MPC OS 3.10.1 or later for the tile. Addin Restore (PATCHES in the Plugin Manager, installed with this app by the Manager) so the app comes back after a reboot." \
     --conflicts modeslot \
     -o "$OUT"

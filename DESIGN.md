@@ -458,8 +458,18 @@ The whole Manager without the plugin, for people who want it as a MENU mode rath
   Restore as a dependency.
 - **Catalog.** Listed in the add-in section as an alternative to the plugin; it conflicts with the Mode Slot addin (the same
   slot), which stays for other apps that want to draw the page.
-- **Limits.** MPC OS 3.10.1 on Gen2, Gen1 MPC and Force (the shim has one firmware profile per build, found offline: modeslot/README.md);
-  other builds are refused and the app then runs without a tile (its web page still works). One skin (light), so no theme switch.
+- **Limits.** MPC OS 3.10.1 and 3.11.0 on Gen2, Gen1 MPC and Force (the shim has one firmware profile per build, found offline: modeslot/README.md);
+  other builds are refused; on 3.11 and later the app then adds a launcher (below), on older ones it has no tile and its web page still works. One skin (light), so no theme switch.
+- **Full screen on MPC OS 3.11.** 3.11 has an official way to a MENU tile, launchers, which needs no address profile. The app uses it on
+  3.11 and later builds the mode slot has no profile for; where the slot is installed (3.10.1, 3.11.0) there is no launcher, so MENU has
+  one tile. `modeslot.so` tells `pm-app-start.sh` which it is (`OMM_SLOT=installed` or `refused`), and the script adds the launcher or
+  removes a leftover one at each start of MPC. Launchers are a beta enhancement: the user turns on Preferences > Enhancements > Enable
+  Enhancements (VST2 plugins need that too). A launcher gets no screen while MPC runs and cannot ask before it starts, so the tile is
+  named "Plugin Manager (save first)": pressing it stops MPC, which does not save. `pm-screen.sh` runs `openmpc-pm-splash --page`
+  (`src/screen.c`) in the unit `openmpc-pm-screen`, whose ExecStopPost starts MPC again however it ends, a crash included. It speaks the
+  mode slot page's protocol, so the daemon is the same on both. APPLY stops that unit first and starts MPC itself. The launcher stays
+  over a reboot without Addin Restore; the web page comes back with the first press. Checked in the emulator (3.11.0, Gen1 and Gen2)
+  and on a Key 37 (Gen1, 3.11.0); on Gen2 hardware `az0x-splash` has to let go of the display first, which is not tried yet.
 - **Gen1 and Force.** The same app for 32-bit ARM (`package_app.sh ... armv7`): the 32-bit shim, the armv7 daemon and splash. The
   app runs in its own unit (`openmpc-pm-app`) and stops the plugin's server (`openmpc-pm-daemon`, a persistent unit on Gen1 and
   Force); the daemon exits by itself when its binary is removed (the uninstaller) or replaced (an update). Tested under qemu and in

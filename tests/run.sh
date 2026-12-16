@@ -642,6 +642,24 @@ sh "$A/pm-app-start.sh" 2> /tmp/app-t7.out
 PM_OWN="$A" PM_PAGE_SKIN="$S" /tmp/drive_addins themeshow2 > /tmp/app-t8.out
 grep -q "^APPTHEME can=1 now=DARK\r\?$" /tmp/app-t8.out || { cat /tmp/app-t8.out; echo "FAIL: nothing left to apply"; exit 1; }
 find /media /sdcard /nvme /data -name .openmpcpm-theme -delete 2>/dev/null || true
+# one tile in MENU: modeslot.so says in OMM_SLOT whether it made its own. Refused, on an MPC that knows launchers: a launcher is
+# added. Not set (the launcher was pressed): it stays. Installed: a leftover one is removed, on any drive, and nothing else there
+LA="/nvme/MPC Documents/Launchers/OpenMPC Plugin Manager"; LB="/media/acvs-content/MPC Documents/Launchers/OpenMPC Plugin Manager"
+mkdir -p "/nvme/MPC Documents/Launchers/Other" "$LB"; echo icon > "$A/icon.png"; echo old > "$LB/launcher.json"
+[ ! -e /usr/bin/MPC ] || { echo "FAIL: the container has an MPC"; exit 1; }
+printf "ELF\0no such feature\0" > /usr/bin/MPC
+OMM_SLOT=refused sh "$A/pm-app-start.sh" 2> /tmp/app-l1.out
+[ ! -e "$LA" ] || { echo "FAIL: a launcher on an MPC without launchers"; exit 1; }
+printf "ELF\0Enhancements.Launchers\0more" > /usr/bin/MPC
+sh "$A/pm-app-start.sh" 2> /tmp/app-l2.out
+[ ! -e "$LA" ] || { echo "FAIL: a launcher although modeslot.so did not say refused"; exit 1; }
+OMM_SLOT=refused sh "$A/pm-app-start.sh" 2> /tmp/app-l3.out
+[ -f "$LA/launcher.json" ] && [ -f "$LA/launch.sh" ] && cmp -s "$A/icon.png" "$LA/button.png" || { cat /tmp/app-l3.out; ls -laR /nvme; echo "FAIL: no launcher where the slot is refused"; exit 1; }
+sh "$A/pm-app-start.sh" 2> /tmp/app-l4.out
+[ -f "$LA/launcher.json" ] || { echo "FAIL: pressing the launcher removed it"; exit 1; }
+OMM_SLOT=installed sh "$A/pm-app-start.sh" 2> /tmp/app-l5.out
+[ ! -e "$LA" ] && [ ! -e "$LB" ] && [ -d "/nvme/MPC Documents/Launchers/Other" ] && grep -q "removed the launcher" /tmp/app-l5.out || { cat /tmp/app-l5.out; echo "FAIL: two tiles: the launcher stays beside the mode slot"; exit 1; }
+rm -rf /usr/bin/MPC "/nvme/MPC Documents/Launchers" "/media/acvs-content/MPC Documents/Launchers"
 rm -rf "$A" /run/openmpc-pm-app
 unset PM_OWN
 echo "theme OK"
@@ -784,7 +802,7 @@ rm -rf /tmp/openmpc-pm; PM_BG_GEN1=1 PM_OWN=/tmp/splashown /tmp/drive_addins one
 mkdir -p "$T/Faily dir" && echo old > "$T/Faily dir/old"; rm -rf "$T/Faily dir/partial"
 sh /tmp/openmpc-pm/apply.sh
 grep -E "^(splash|systemctl)" /tmp/openmpc-pm/apply.log | tr "\n" "," > /tmp/splash-order
-grep -qx "systemctl stop acvs,splash: up /tmp/openmpc-pm/progress /tmp/openmpc-pm/names,splash: stopped,systemctl start acvs," /tmp/splash-order || { cat /tmp/splash-order; echo; echo "FAIL: the update screen must run only while MPC is stopped"; exit 1; }
+grep -qx "systemctl stop openmpc-pm-screen,systemctl stop acvs,splash: up /tmp/openmpc-pm/progress /tmp/openmpc-pm/names,splash: stopped,systemctl start acvs," /tmp/splash-order || { cat /tmp/splash-order; echo; echo "FAIL: the update screen must run only while MPC is stopped"; exit 1; }
 cp /tmp/systemctl.keep /usr/bin/systemctl; rm -rf /tmp/splashown "$T/Faily dir"
 # a finished apply leaves no journal
 JR="$(find /media /data -name MPC.settings 2>/dev/null | head -n 1 | sed "s:/Settings/.*::")/.openmpcpm-journal" || true
@@ -1005,6 +1023,7 @@ fi # web
 if want splash; then
 echo "-- update screen (src/splash.c): frames, rotation, no display"
 gcc $SAN -std=gnu11 -Wall -Werror -Isrc src/splash.c -o /tmp/splash
+gcc $SAN -std=gnu11 -Wall -Werror -Wno-unused-function -Isrc tests/screen_test.c -o /tmp/screen_test && /tmp/screen_test /tmp   # the full-screen Manager (src/screen.c): touch and frames
 cc -std=gnu11 -include src/splash_drm.h -x c - -o /tmp/drmchk <<EOC   # our struct layouts and ioctl numbers == the kernel headers
 #include <stdio.h>
 #define P(n) printf("%lx\\n", (unsigned long)n);

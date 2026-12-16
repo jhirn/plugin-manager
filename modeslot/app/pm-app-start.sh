@@ -10,6 +10,11 @@
 #   3. otherwise stop the Plugin Manager plugin's own background server, if it runs (unit openmpc-pm-daemon, a transient
 #      unit on Gen2, a persistent one on Gen1 and Force: the app wins, one daemon only, as both use port 8790 and the
 #      same work folder) and start this one in its own unit
+# Step 0 sees to it that MENU has one tile. modeslot.so says in OMM_SLOT whether it made its own:
+#   installed   no launcher is needed, and one left by an earlier firmware or version is removed
+#   refused     on MPC OS 3.11 and later, put a launcher in MPC's Launchers folder: Akai's own way to a MENU tile. It runs
+#               pm-screen.sh. It stays over a reboot, also when the addin is not loaded again
+#   (not set)   run by the launcher itself (pm-screen.sh) or by hand: the launcher stays as it is
 D=$(cd "$(dirname "$0")" && pwd)
 R=/run/openmpc-pm-app
 U=openmpc-pm-app
@@ -19,6 +24,49 @@ log() { echo "pm-app: $*" >&2; }
 [ -x "$BIN" ] || { log "no $BIN"; exit 1; }
 
 mkdir -p "$R"
+
+MPC=/usr/bin/MPC
+has_launchers() {   # does this MPC know launchers? Its program says so; kept per build, as reading it takes seconds
+    fw=$(stat -c '%s %Y' "$MPC" 2>/dev/null)
+    a=''; b=''; c=''; [ -f "$D/launchers.fw" ] && read -r a b c < "$D/launchers.fw"
+    if [ -z "$fw" ] || [ "$a $b" != "$fw" ]; then
+        c=no; tr '\000' '\n' < "$MPC" | grep -qF Enhancements.Launchers && c=yes   # (BusyBox grep alone takes most of a minute)
+        echo "$fw $c" > "$D/launchers.fw"
+    fi
+    [ "$c" = yes ]
+}
+TILE=''
+each_documents() {   # run "$1 FOLDER" for MPC's Documents folder on each internal drive, until one returns 0
+    for d in "/nvme/MPC Documents" "/storage/MPC Documents" "/storage/Force Documents" "/media/acvs-content/MPC Documents" \
+             "/media/acvs-content/Force Documents" "/data/MPC Documents" "/data/Force Documents"; do
+        [ -d "$d" ] && "$1" "$d/Launchers/OpenMPC Plugin Manager" && return 0
+    done
+    return 1
+}
+use_tile() { TILE=$1; }
+find_tile() { [ -f "$1/launcher.json" ] && TILE=$1; }
+drop_tile() { [ -d "$1" ] && rm -rf "$1" && log "MENU has the mode slot's tile: removed the launcher $1"; return 1; }
+launcher() {
+    each_documents use_tile
+    [ -n "$TILE" ] || { log "no MPC Documents folder: no launcher"; return 1; }
+    mkdir -p "$TILE" || return 1
+    cat > "$TILE/launch.sh.new" <<EOF
+#!/bin/sh
+# The Plugin Manager app's tile (written by $D/pm-app-start.sh). Without the app it removes itself.
+[ -f "$D/pm-screen.sh" ] && exec /bin/sh "$D/pm-screen.sh"
+rm -rf "$TILE"
+EOF
+    cmp -s "$TILE/launch.sh.new" "$TILE/launch.sh" && rm -f "$TILE/launch.sh.new" || mv "$TILE/launch.sh.new" "$TILE/launch.sh"
+    cmp -s "$D/icon.png" "$TILE/button.png" || cp "$D/icon.png" "$TILE/button.png"
+    # last: MPC lists the folder once this is there. MPC is stopped without saving, and a launcher cannot ask first, so the name says it
+    [ -f "$TILE/launcher.json" ] || { echo '{ "name": "Plugin Manager (save first)", "file": "launch.sh" }' > "$TILE/launcher.json.new" && mv "$TILE/launcher.json.new" "$TILE/launcher.json"; }
+}
+case "${OMM_SLOT:-}" in
+installed) each_documents drop_tile ;;
+refused)   has_launchers && launcher ;;
+*)         each_documents find_tile ;;
+esac
+
 P="$D/thumbs"; S="$R/Plugin Skins"
 theme=$(cat "$D/theme" 2>/dev/null); [ "$theme" = dark ] || theme=light   # the choice APPLY saved (SETTINGS THEME)
 unpack() {   # the packaged skins, with the chosen one in place as "Plugin Skins"
@@ -60,7 +108,9 @@ fi
 systemctl stop "$U" 2>/dev/null
 systemctl reset-failed "$U" 2>/dev/null
 if command -v systemd-run >/dev/null 2>&1; then
-    systemd-run --unit="$U" --collect --quiet --setenv=PM_PAGE_SKIN="$R/Plugin Skins" "$BIN" && log "started $BIN"
+    # the daemon ends when the app is uninstalled (its file is gone): the tile goes with it
+    set -- ; [ -n "$TILE" ] && set -- --property=ExecStopPost="/bin/sh -c \"[ -e '$BIN' ] || rm -rf '$TILE'\""
+    systemd-run --unit="$U" --collect --quiet "$@" --setenv=PM_PAGE_SKIN="$R/Plugin Skins" "$BIN" && log "started $BIN"
 else
     PM_PAGE_SKIN="$R/Plugin Skins" nohup "$BIN" >/dev/null 2>&1 &
     log "started $BIN (no systemd-run)"
