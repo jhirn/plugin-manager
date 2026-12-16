@@ -75,7 +75,7 @@ typedef struct {
 #endif
 /* The version of this build, shown on the ABOUT page. The release workflow fails when its version input differs from this. */
 #ifndef PM_VERSION
-#define PM_VERSION "2.5.0"
+#define PM_VERSION "2.5.1"
 #endif
 /* The thumbnail pack for this release (DESIGN 6c): an index and a zip on its GitHub release, rebuilt by .github/workflows/thumbs.yml when the
  * catalog gains screenshots. Tests set both to file:// fixtures. */
