@@ -19,7 +19,7 @@ on:
 permissions:
   contents: read
 env:
-  TOOLS_REF: 6c91c2f34d825f00c8326578e926c6d308d5e4bb
+  TOOLS_REF: 73db367aed6ad7f8116f51f2bdaf7cdd0618aea0
 jobs:
   # A release of a commit whose push run already passed the tests reuses that result instead of testing again.
   tested:
@@ -75,11 +75,11 @@ jobs:
     if: ${{ always() && github.event_name == 'workflow_dispatch' && needs.version.result == 'success' && (needs.test.result == 'success' || (needs.test.result == 'skipped' && needs.tested.outputs.ok == 'true')) }}
     permissions:
       contents: write
-    uses: open-mpc/mpc-vst-plugins/.github/workflows/vst-release.yml@6c91c2f34d825f00c8326578e926c6d308d5e4bb
+    uses: open-mpc/mpc-vst-plugins/.github/workflows/vst-release.yml@73db367aed6ad7f8116f51f2bdaf7cdd0618aea0
     with:
       tag: plugin-manager-g2-v${{ inputs.version }}
       version: ${{ inputs.version }}
-      tools_ref: 6c91c2f34d825f00c8326578e926c6d308d5e4bb
+      tools_ref: 73db367aed6ad7f8116f51f2bdaf7cdd0618aea0
       vst_dir: vst
       build: vst/build_themes.sh all
       extra: vst/build/bgserver-gen1:bgserver-gen1   # Gen1: the armv7 daemon alone; the plugin writes its systemd unit (daemon/install.sh install_force)

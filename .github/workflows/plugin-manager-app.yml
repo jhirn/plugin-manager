@@ -16,7 +16,7 @@ on:
 permissions:
   contents: read
 env:
-  TOOLS_REF: 6c91c2f34d825f00c8326578e926c6d308d5e4bb
+  TOOLS_REF: 73db367aed6ad7f8116f51f2bdaf7cdd0618aea0
 jobs:
   app:
     runs-on: ubuntu-latest
