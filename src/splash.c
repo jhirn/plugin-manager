@@ -1,13 +1,13 @@
 /* OpenMPC Plugin Manager update screen: what apply.sh is doing, on the MPC's own display, while MPC is stopped.
  *
- *   openmpc-pm-splash PROGRESS [NAMES]                     draw on /dev/dri/card0 until apply.sh stops it
+ *   openmpc-pm-splash PROGRESS [NAMES]                     draw on the display until apply.sh stops it
  *   openmpc-pm-splash --ppm OUT[.png] [--size WxH] [--rot R] [--tick N] [--state LINE] [--names FILE]    one frame to a PPM
  *
  * PROGRESS is apply.sh's progress file: one line "step<TAB>of<TAB>act<TAB>id<TAB>version" (act: install, remove,
  * register, theme, move, start). NAMES is "id<TAB>display name" lines (the Manager writes it next to apply.sh).
  *
  * Display: on Gen2 MPC OS 3.x Akai's own splash shows it (via_splashctl below). Elsewhere MPC is the only DRM client and is
- * stopped while this runs, so this opens card0, takes master (or gives up
+ * stopped while this runs, so this opens its card, takes master (or gives up
  * at once if anyone else holds it), sets the first connected connector's preferred mode with one dumb buffer, and
  * redraws a few times a second. MPC fails to start ("Failed to initialise display") while another process holds the
  * display (see the DrmVnc crash loop), so this lets go in every way it can: apply.sh kills it and waits for it before
@@ -448,92 +448,125 @@ static int xioctl(int fd, unsigned long req, void *arg) {
     return r;
 }
 
-static int on_display(const char *prog_path, const char *names) {
-    int fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
-    if (fd < 0) { fprintf(stderr, "splash: card0: %s\n", strerror(errno)); return 3; }
-    if (xioctl(fd, DRM_IOCTL_SET_MASTER, NULL) < 0) { fprintf(stderr, "splash: the display is in use (%s), not drawing\n", strerror(errno)); close(fd); return 3; }
+/* The display, opened for drawing: a dumb buffer on the first card with a connected connector, and a canvas in RAM (disp_show copies
+ * whole frames, so a half-drawn one is never scanned out for long). Which card is the display differs: on a Key 37 card0 is the GPU and
+ * card1 the panel. */
+typedef struct {
+    int fd, lit;
+    uint32_t fb, crtc, conn, handle;
+    size_t size;
+    void *map;
+    struct drm_mode_modeinfo mode;
+    canvas_t c;
+} disp_t;
 
-    int ret = 3;
-    uint32_t conn_ids[16], crtc_ids[16], enc_ids[16];
+static void disp_close(disp_t *d) {   /* let go of everything: MPC only starts on a free display */
+    if (d->fd < 0) return;
+    if (d->map != MAP_FAILED) munmap(d->map, d->size);
+    if (d->fb) xioctl(d->fd, DRM_IOCTL_MODE_RMFB, &d->fb);
+    if (d->handle) { struct drm_mode_destroy_dumb dd = { .handle = d->handle }; xioctl(d->fd, DRM_IOCTL_MODE_DESTROY_DUMB, &dd); }
+    xioctl(d->fd, DRM_IOCTL_DROP_MASTER, NULL);
+    close(d->fd);
+    free(d->c.px);
+    d->fd = -1; d->c.px = NULL;
+}
+
+static int disp_connector(disp_t *d) {   /* the first connected connector, its preferred mode and a CRTC for it */
     struct drm_mode_card_res res = {0};
-    struct drm_mode_modeinfo modes[32], mode;
-    struct drm_mode_create_dumb cd = {0};
-    struct drm_mode_destroy_dumb dd = {0};
-    uint32_t fb = 0, crtc = 0, conn = 0;
-    void *map = MAP_FAILED;
-
-    if (xioctl(fd, DRM_IOCTL_MODE_GETRESOURCES, &res) < 0 || !res.count_connectors || !res.count_crtcs) goto out;
+    static struct drm_mode_modeinfo modes[256];   /* the kernel hands over all of them or none */
+    uint32_t conn_ids[16], crtc_ids[16], enc_ids[16];
+    if (xioctl(d->fd, DRM_IOCTL_MODE_GETRESOURCES, &res) < 0 || !res.count_connectors || !res.count_crtcs) return -1;
     if (res.count_connectors > 16) res.count_connectors = 16;
     if (res.count_crtcs > 16) res.count_crtcs = 16;
     if (res.count_encoders > 16) res.count_encoders = 16;
     res.connector_id_ptr = (uintptr_t)conn_ids; res.crtc_id_ptr = (uintptr_t)crtc_ids; res.encoder_id_ptr = (uintptr_t)enc_ids;
     res.count_fbs = 0; res.fb_id_ptr = 0;
-    if (xioctl(fd, DRM_IOCTL_MODE_GETRESOURCES, &res) < 0) goto out;
-
-    for (uint32_t i = 0; i < res.count_connectors && !conn; i++) {
+    if (xioctl(d->fd, DRM_IOCTL_MODE_GETRESOURCES, &res) < 0) return -1;
+    for (uint32_t i = 0; i < res.count_connectors; i++) {
         struct drm_mode_get_connector gc = { .connector_id = conn_ids[i] };
-        if (xioctl(fd, DRM_IOCTL_MODE_GETCONNECTOR, &gc) < 0) continue;
+        if (xioctl(d->fd, DRM_IOCTL_MODE_GETCONNECTOR, &gc) < 0) continue;
         if (gc.connection != 1 || !gc.count_modes) continue;
-        if (gc.count_modes > 32) gc.count_modes = 32;
+        if (gc.count_modes > 256) continue;
         uint32_t ne = gc.count_encoders > 16 ? 16 : gc.count_encoders, encs[16];
         struct drm_mode_get_connector g2 = { .connector_id = conn_ids[i], .count_modes = gc.count_modes, .modes_ptr = (uintptr_t)modes,
                                              .count_encoders = ne, .encoders_ptr = (uintptr_t)encs };
-        if (xioctl(fd, DRM_IOCTL_MODE_GETCONNECTOR, &g2) < 0 || !g2.count_modes) continue;
-        uint32_t nm = g2.count_modes > 32 ? 32 : g2.count_modes;
-        mode = modes[0];
-        for (uint32_t m = 0; m < nm; m++) if (modes[m].type & DRM_MODE_TYPE_PREFERRED) { mode = modes[m]; break; }
+        if (xioctl(d->fd, DRM_IOCTL_MODE_GETCONNECTOR, &g2) < 0 || !g2.count_modes) continue;
+        uint32_t nm = g2.count_modes > gc.count_modes ? gc.count_modes : g2.count_modes;
+        d->mode = modes[0];
+        for (uint32_t m = 0; m < nm; m++) if (modes[m].type & DRM_MODE_TYPE_PREFERRED) { d->mode = modes[m]; break; }
         uint32_t enc = g2.encoder_id;
         if (!enc && ne) enc = encs[0];
         struct drm_mode_get_encoder ge = { .encoder_id = enc };
-        if (!enc || xioctl(fd, DRM_IOCTL_MODE_GETENCODER, &ge) < 0) continue;
-        crtc = ge.crtc_id;
-        for (uint32_t k = 0; !crtc && k < res.count_crtcs; k++) if (ge.possible_crtcs & (1u << k)) crtc = crtc_ids[k];
-        if (crtc) conn = conn_ids[i];
+        if (!enc || xioctl(d->fd, DRM_IOCTL_MODE_GETENCODER, &ge) < 0) continue;
+        d->crtc = ge.crtc_id;
+        for (uint32_t k = 0; !d->crtc && k < res.count_crtcs; k++) if (ge.possible_crtcs & (1u << k)) d->crtc = crtc_ids[k];
+        if (d->crtc) { d->conn = conn_ids[i]; return 0; }
     }
-    if (!conn) { fprintf(stderr, "splash: no connected display\n"); goto out; }
+    return -1;
+}
 
-    cd.width = mode.hdisplay; cd.height = mode.vdisplay; cd.bpp = 32;
-    if (xioctl(fd, DRM_IOCTL_MODE_CREATE_DUMB, &cd) < 0) goto out;
-    struct drm_mode_fb_cmd fc = { .width = cd.width, .height = cd.height, .pitch = cd.pitch, .bpp = 32, .depth = 24, .handle = cd.handle };
-    if (xioctl(fd, DRM_IOCTL_MODE_ADDFB, &fc) < 0) goto out;
-    fb = fc.fb_id;
-    struct drm_mode_map_dumb md = { .handle = cd.handle };
-    if (xioctl(fd, DRM_IOCTL_MODE_MAP_DUMB, &md) < 0) goto out;
-    map = mmap(NULL, cd.size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, md.offset);
-    if (map == MAP_FAILED) goto out;
+static int disp_open(disp_t *d) {
+    int busy = 0;
+    const char *failed = NULL;
+    for (int n = 0; n < 4; n++) {
+        char path[32];
+        memset(d, 0, sizeof *d);
+        d->map = MAP_FAILED;
+        snprintf(path, sizeof path, "/dev/dri/card%d", n);
+        if ((d->fd = open(path, O_RDWR | O_CLOEXEC)) < 0) continue;
+        if (disp_connector(d)) { disp_close(d); continue; }
+        if (xioctl(d->fd, DRM_IOCTL_SET_MASTER, NULL) < 0) { busy = errno; disp_close(d); continue; }
+        struct drm_mode_create_dumb cd = { .width = d->mode.hdisplay, .height = d->mode.vdisplay, .bpp = 32 };
+        if (xioctl(d->fd, DRM_IOCTL_MODE_CREATE_DUMB, &cd) < 0) { failed = "create_dumb"; disp_close(d); continue; }
+        d->handle = cd.handle; d->size = cd.size;
+        struct drm_mode_fb_cmd fc = { .width = cd.width, .height = cd.height, .pitch = cd.pitch, .bpp = 32, .depth = 24, .handle = cd.handle };
+        struct drm_mode_map_dumb md = { .handle = cd.handle };
+        if (xioctl(d->fd, DRM_IOCTL_MODE_ADDFB, &fc) < 0) { failed = "addfb"; disp_close(d); continue; }
+        d->fb = fc.fb_id;
+        if (xioctl(d->fd, DRM_IOCTL_MODE_MAP_DUMB, &md) < 0) { failed = "map_dumb"; disp_close(d); continue; }
+        d->map = mmap(NULL, cd.size, PROT_READ | PROT_WRITE, MAP_SHARED, d->fd, md.offset);
+        uint32_t *back = calloc(1, cd.size);
+        if (d->map == MAP_FAILED || !back) { free(back); disp_close(d); continue; }
+        setup(&d->c, back, cd.width, cd.height, cd.pitch / 4, auto_rot(cd.width, cd.height));
+        return 0;
+    }
+    if (busy) fprintf(stderr, "splash: the display is in use (%s), not drawing\n", strerror(busy));
+    else fprintf(stderr, "splash: %s\n", failed ? failed : "no connected display");
+    return -1;
+}
 
-    /* Draw into RAM and copy whole frames, so a half-drawn one is never scanned out for long. */
-    uint32_t *back = malloc(cd.size);
-    if (!back) goto out;
-    canvas_t c;
-    setup(&c, back, cd.width, cd.height, cd.pitch / 4, auto_rot(cd.width, cd.height));
+static int disp_show(disp_t *d) {
+    memcpy(d->map, d->c.px, d->size);
+    if (d->lit) {   /* a driver that scans out a copy (virtio-gpu) has to be told; the others say they need nothing */
+        struct drm_mode_fb_dirty_cmd dc = { .fb_id = d->fb };
+        xioctl(d->fd, DRM_IOCTL_MODE_DIRTYFB, &dc);
+        return 0;
+    }
+    struct drm_mode_crtc sc = { .crtc_id = d->crtc, .fb_id = d->fb, .set_connectors_ptr = (uintptr_t)&d->conn, .count_connectors = 1, .mode = d->mode, .mode_valid = 1 };
+    if (xioctl(d->fd, DRM_IOCTL_MODE_SETCRTC, &sc) < 0) { fprintf(stderr, "splash: setcrtc: %s\n", strerror(errno)); return -1; }
+    fprintf(stderr, "splash: drawing %dx%d rot %d\n", d->c.bw, d->c.bh, d->c.rot);
+    d->lit = 1;
+    return 0;
+}
+
+static int on_display(const char *prog_path, const char *names) {
+    disp_t d;
+    if (disp_open(&d)) return 3;
     prog_t p = {0};
     if (read_prog(prog_path, &p)) parse("0\t0\twait\t\t", &p);
-    render(&c, &p, names, 0);
-    memcpy(map, back, cd.size);
-    struct drm_mode_crtc sc = { .crtc_id = crtc, .fb_id = fb, .set_connectors_ptr = (uintptr_t)&conn, .count_connectors = 1, .mode = mode, .mode_valid = 1 };
-    if (xioctl(fd, DRM_IOCTL_MODE_SETCRTC, &sc) < 0) { fprintf(stderr, "splash: setcrtc: %s\n", strerror(errno)); free(back); goto out; }
-    fprintf(stderr, "splash: drawing %ux%u rot %d\n", cd.width, cd.height, c.rot);
-    ret = 0;
-
+    render(&d.c, &p, names, 0);
+    if (disp_show(&d)) { disp_close(&d); return 3; }
     int gone = 0;
     for (unsigned tick = 1; ; tick++) {
         nap(125);
         if (!carry_on()) break;
         if (read_prog(prog_path, &p)) { if (++gone > 16) break; continue; }   /* gone for 2 s: apply.sh finished */
         gone = 0;
-        render(&c, &p, names, tick);
-        memcpy(map, back, cd.size);
+        render(&d.c, &p, names, tick);
+        disp_show(&d);
     }
-    free(back);
-out:
-    /* Let go of everything before exiting: MPC only starts on a free display. */
-    if (map != MAP_FAILED) munmap(map, cd.size);
-    if (fb) xioctl(fd, DRM_IOCTL_MODE_RMFB, &fb);
-    if (cd.handle) { dd.handle = cd.handle; xioctl(fd, DRM_IOCTL_MODE_DESTROY_DUMB, &dd); }
-    xioctl(fd, DRM_IOCTL_DROP_MASTER, NULL);
-    close(fd);
-    return ret;
+    disp_close(&d);
+    return 0;
 }
 
 int main(int argc, char **argv) {
