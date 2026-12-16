@@ -64,8 +64,10 @@ static void so_dir(char *out, size_t n)
 
 // An app shipped with the slot (the Plugin Manager app): run its start script, which starts the program that draws the
 // page. Fully detached (a double fork, so MPC never waits on it), and without LD_PRELOAD, so nothing it runs loads the
-// addins. Called once, from MPC's start, after the slot is installed.
-static void start_app(const char *dir)
+// addins. Called once, from MPC's start. The script learns whether the in-MPC tile was made from OMM_SLOT: "installed"
+// (the slot is in MENU) or "refused" (this MPC build has no profile, or the hooks did not fit), so an app can offer
+// another way in (a 3.11 Launcher) only where there is no tile.
+static void start_app(const char *dir, int slot_installed)
 {
     char script[600];
     if (getenv("OMM_NO_APP") || !dir[0]) return;
@@ -77,6 +79,7 @@ static void start_app(const char *dir)
         if (fork() == 0) {
             setsid();
             unsetenv("LD_PRELOAD");
+            setenv("OMM_SLOT", slot_installed ? "installed" : "refused", 1);
             int fd = open("/dev/null", O_RDWR);
             if (fd >= 0) { dup2(fd, 0); if (fd > 2) close(fd); }
             execl("/bin/sh", "sh", script, (char *)NULL);
@@ -391,7 +394,7 @@ __attribute__((constructor)) static void omm_init(void)
     size_t len = 0;
     if (omm_main_build_id(&base, id, sizeof id, &len) != 0) {
         say("refused: no build-id in the MPC binary%s%s", "", "");
-        start_app(dir);
+        start_app(dir, 0);
         return;
     }
     char hex[2 * sizeof id + 1];
@@ -412,7 +415,7 @@ __attribute__((constructor)) static void omm_init(void)
         const char *err = omm_install(base, p, 1);
         if (err) {
             say("refused (%s): %s", hex, err);
-            start_app(dir);
+            start_app(dir, 0);
             return;
         }
         fprintf(stderr, "modeslot: installed: %s, slot %#x named \"%s\"%s%s, page %s (%zu bytes), icon %s (%zu bytes)\n",
@@ -420,9 +423,9 @@ __attribute__((constructor)) static void omm_init(void)
                 p->register_mode.addr ? "Main Mode" : "", png ? path : "none (placeholder)", png,
                 icon ? ipath : "none", icon);
         if (p->menu_order.addr) fprintf(stderr, "modeslot: MENU grid may hold the slot (ModeMenuPage<p>Slot<s> = \"%s\")\n", p->slot_name);
-        start_app(dir);
+        start_app(dir, 1);
         return;
     }
     say("refused: unknown MPC build-id %s%s", hex, "");
-    start_app(dir);
+    start_app(dir, 0);
 }

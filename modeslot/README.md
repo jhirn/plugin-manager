@@ -111,6 +111,8 @@ passes and `real_mpc_test.sh` reports `installed` on all three. The MENU tile an
 device (MPC Live III). Not tried on Gen1 or Force hardware. A different 3.11 build needs the profiles ported again.
 
 ## Live page host (v3, offline)
+**App start.** An app shipped beside the library (`pm-app-start.sh`) is started from MPC's start whether or not the slot was made, with `OMM_SLOT=installed` when the MENU tile exists and `OMM_SLOT=refused` when the build has no profile (or the hooks did not fit). An app that has another way in, such as a Launcher on MPC OS 3.11, can offer it only for `refused`, so there is one entry per device and never two.
+
 Hook 7 makes the slot a live page for an outside app (`src/page_host.c`; design in mpc-vst-plugins `docs/MPC_MODES.md`).
 - **Picture.** While the slot is current, the app's `/run/openmpc-page/frame.png` (drawn at the size the shim reports, written whole and then renamed)
   replaces the placeholder picture. The shim decodes it with MPC's own JUCE decoder (`MemoryInputStream` `0x1053020`,
