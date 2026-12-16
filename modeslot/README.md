@@ -99,6 +99,17 @@ python3 modeslot/make_page.py page.png; python3 modeslot/make_page.py --icon ico
 - **Not tested offline:** MPC's real code paths. The compat suite (open-mpc/mpc-compat-tests, `modeslot_addin`, `modeslot_app`)
   runs the release zips on the real firmware under emulation.
 
+## Porting to a new MPC build
+`python3 -I port_profile.py KNOWN-MPC NEW-MPC "label"` carries the profile of a known build over to a new one and prints the new
+block: functions by their instructions (branch targets and address immediates masked, one match only, callers agreeing), data
+addresses from the matching code, vtables from RTTI. It reports what it cannot settle and any address left from the known build.
+Controls: Gen2 3.10.1 onto itself reproduces its profile; the Gen1 3.10.1 profile ported to the Force gives the Force profile.
+Always run `check_profile.py` on the new binary afterwards; it is the independent check.
+
+**MPC OS 3.11.0.12:** profiles for Gen2 (`8590a235`), Gen1 (`f1ebddca`) and Force (`2a116450`), made with `port_profile.py`. `check_profile.py`
+passes and `real_mpc_test.sh` reports `installed` on all three. The MENU tile and page work in the emulator (Gen1 and Gen2) and on a Gen2
+device (MPC Live III). Not tried on Gen1 or Force hardware. A different 3.11 build needs the profiles ported again.
+
 ## Live page host (v3, offline)
 Hook 7 makes the slot a live page for an outside app (`src/page_host.c`; design in mpc-vst-plugins `docs/MPC_MODES.md`).
 - **Picture.** While the slot is current, the app's `/run/openmpc-page/frame.png` (drawn at the size the shim reports, written whole and then renamed)

@@ -31,6 +31,15 @@ for aid, name, ver in ADDINS:
                     "versions": [{"version": ver, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
                                   "url": "file:///p/vst/build/tests/" + os.path.basename(zpath), "channel": "stable",
                                   "date": "2026-01-01", "yanked": False}]})
+# an addin zip for local-plugins, not in the catalog: its library has a header the installer accepts, so it can really be installed
+with tempfile.TemporaryDirectory() as d:
+    open(os.path.join(d, "addin.manifest"), "w").write('ADDIN_ID=delta-addin\nADDIN_NAME="Delta addin"\nADDIN_SO=delta_addin.so\nADDIN_CONF=""\nADDIN_FILES=""\n')
+    hdr = bytearray(b"\x7fELF\x01\x01\x01" + bytes(13))   # 32-bit little-endian
+    hdr[16:18], hdr[18:20] = (3).to_bytes(2, "little"), (40).to_bytes(2, "little")   # a shared library, ARM
+    open(os.path.join(d, "delta_addin.so"), "wb").write(bytes(hdr) + b"\0GLIBC_2.30\0")
+    subprocess.run([sys.executable, os.path.join(mv, "tools", "release_addin.py"), "--dir", d, "--version", "1.0.0",
+                    "--repo", "acme/mpc-addin-delta", "--license", "MIT", "--about", "A local addin zip for the tests.",
+                    "-o", out], check=True, stdout=subprocess.DEVNULL)
 # a plugin (not an addin) whose package needs a symbolic link (MODES line "l"): refused on a drive that cannot store links
 import zipfile
 lz = os.path.join(out, "Linky-1.0.0-mpc-armv7.zip")

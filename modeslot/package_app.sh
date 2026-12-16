@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build the Plugin Manager app: an addin that is the whole Manager without the plugin. The mode slot (modeslot.so) gives
 # it a "Plugin Manager" MENU tile; its own copy of the daemon (the engine, the web page on :8790 and the page the slot
-# shows) runs in the background-server unit, started by app/pm-app-start.sh each time MPC starts. Gen2, MPC 3.10.1.
+# shows) runs in the background-server unit, started by app/pm-app-start.sh each time MPC starts. Gen2, MPC 3.10.1 and 3.11.
 #   modeslot/package_app.sh [OUT_DIR] [aarch64|armv7]     (default OUT_DIR: dist; default arch: aarch64 = Gen2; armv7 = Gen1
 #   MPC and Force; the version is the Manager's, PM_VERSION)
 # Needs vst/build_themes.sh aarch64 first (the skin and page table; the Gen2 daemon), and for armv7 also
@@ -38,7 +38,7 @@ python3 make_page.py "$STAGE/page.png" >/dev/null
 python3 make_page.py --icon "$STAGE/icon.png" addin/openmpc-logo.png >/dev/null
 cp app/addin.manifest "$STAGE/"
 python3 "$MPC_VST/tools/release_addin.py" --dir "$STAGE" --version "$VERSION" --license MIT --repo open-mpc/plugin-manager \
-    --about "The Open MPC Plugin Manager as an app: a Plugin Manager tile in MENU, full screen, and the web page on port 8790, without the plugin (Gen2, Gen1 MPC and Force: MPC OS 3.10.1)." \
-    --requires "MPC OS 3.10.1. Addin Restore (PATCHES in the Plugin Manager, installed with this app by the Manager) so the app comes back after a reboot." \
+    --about "The Open MPC Plugin Manager as an app: a Plugin Manager tile in MENU, full screen, and the web page on port 8790, without the plugin (Gen2, Gen1 MPC and Force: MPC OS 3.10.1 and 3.11.0)." \
+    --requires "MPC OS 3.10.1 or 3.11.0. Addin Restore (PATCHES in the Plugin Manager, installed with this app by the Manager) so the app comes back after a reboot." \
     --conflicts modeslot \
     -o "$OUT"

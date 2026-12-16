@@ -84,6 +84,19 @@ rm -f /tmp/fx-restore-fail
 rm -rf /media /sdcard /nvme /synths /data /tmp/openmpc-pm /tmp/pm-mounts; mkdir -p /media
 sh tests/devices/mpc-one.sh && sh tests/addins.sh && /tmp/drive_addins addins > /tmp/addins-x86.out
 [ ! -e /tmp/fx-restore-marker ] || { echo "FAIL: Addin Restore installed on a CPU it is not for"; exit 1; }
+# an addin zip put in local-plugins installs as an addin, into /data/mpc-addins/<its id>: it was treated as a plugin and its
+# installer refused the VST2 Plugins path (a Live III, local zip of the Plugin Manager app)
+rm -rf /media /sdcard /nvme /synths /data /tmp/openmpc-pm /tmp/pm-mounts; mkdir -p /media
+sh tests/devices/mpc-one.sh && sh tests/addins.sh
+LD=$(dirname "$(find /media -type d -name Synths 2>/dev/null | head -n 1)")/local-plugins
+mkdir -p "$LD"; cp /p/vst/build/tests/Delta-addin-1.0.0-mpc-armv7.zip "$LD/Local-delta.zip"
+/tmp/drive_addins one Local-delta 3 > /tmp/addins-local.out
+grep -q "apply_state 3" /tmp/addins-local.out || { cat /tmp/addins-local.out /tmp/openmpc-pm/manager.log; exit 1; }
+grep -q "/install.sh'"'"' -y -n -t '"'"'/data/mpc-addins/delta-addin'"'"'" /tmp/openmpc-pm/apply.sh || { cat /tmp/openmpc-pm/apply.sh; echo "FAIL: a local addin zip is not installed as an addin"; exit 1; }
+ADDIN_INSTALL_TEST=1 sh /tmp/openmpc-pm/apply.sh   # test mode: the container is not an ARM device, and has no systemd
+grep -q "^local-delta-addin|ok|install" /tmp/openmpc-pm/result || { cat /tmp/openmpc-pm/result /tmp/openmpc-pm/apply.log; exit 1; }
+[ -f /data/mpc-addins/delta-addin/addin.manifest ] || { echo "FAIL: the local addin is not in /data/mpc-addins/delta-addin"; exit 1; }
+rm -rf "$LD"
 echo "addins OK (Addin Restore: installed on aarch64, skipped elsewhere, a failure does not stop the addin)"
 fi # addins
 if want links; then
@@ -154,8 +167,12 @@ H="/nvme/VST2 Plugins/acme - VST - Handcopy"; mkdir -p "$H"; echo so > "$H/hc-ar
 printf '"'"'{"name": "Handcopy", "uid": "0x48616e64", "file32": "hc-arm32.so", "file64": "hc-arm64.so"}'"'"' > "$H/plugin.json"
 K="/nvme/VST2 Plugins/acme - VST - Sdkish"; mkdir -p "$K/VST"; echo so > "$K/VST/sdk-arm64.so"; echo so > "$K/VST/sdk-arm32.so"
 printf '"'"'{"name": "Sdkish", "uid": "SdKi", "format": "vst2", "file32": "VST/sdk-arm32.so", "file64": "VST/sdk-arm64.so"}'"'"' > "$K/plugin.json"
+# #89: a plugin.json written by a tool that escapes non-ASCII (the name is "\u03c0MorpH"): the plugin is named "πMorpH", not the escape text
+P="/nvme/VST2 Plugins/acme - VST - πMorpH"; mkdir -p "$P"; echo so > "$P/pimorph-arm64.so"
+printf '"'"'{\n  "name": "\\u03c0MorpH",\n  "uid": "0x50694d48",\n  "file32": "pimorph-arm64.so",\n  "file64": "pimorph-arm64.so"\n}\n'"'"' > "$P/plugin.json"
 /tmp/drive_addins links > /tmp/vst2.out
 grep -qE "^plugin: Handcopy uid=48616e64 file=/nvme/VST2 Plugins/acme - VST - Handcopy/hc-arm(32|64).so$" /tmp/openmpc-pm/device.txt || { grep "^plugin:" /tmp/openmpc-pm/device.txt; exit 1; }
+grep -qE "^plugin: πMorpH uid=50694d48 file=/nvme/VST2 Plugins/acme - VST - πMorpH/pimorph-arm64.so$" /tmp/openmpc-pm/device.txt || { grep "^plugin:" /tmp/openmpc-pm/device.txt; echo "FAIL #89: the escaped name was not decoded"; exit 1; }
 ! grep -q "^plugin: .*Newbie" /tmp/openmpc-pm/device.txt   # a plugin.json naming no binary is not counted
 # the Akai SDK layout (Acid 3, Crate Digger 2): the binary in VST/, plugin.json naming VST/<so>: listed with that file
 grep -qE "^plugin: Sdkish uid=SdKi file=/nvme/VST2 Plugins/acme - VST - Sdkish/VST/sdk-arm(32|64).so$" /tmp/openmpc-pm/device.txt || { grep "^plugin:" /tmp/openmpc-pm/device.txt; exit 1; }

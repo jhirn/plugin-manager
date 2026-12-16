@@ -5,4 +5,4 @@ ADDIN_CONF=""
 ADDIN_FILES="openmpc-pm-daemon openmpc-pm-splash pm-app-start.sh pm-skin.tar TitilliumWeb-SemiBold.ttf TitilliumWeb-Bold.ttf OFL-TitilliumWeb.txt page.png icon.png"
 ADDIN_NETWORK=1
 ADDIN_WEB_PORT=8790
-ADDIN_DONE="MENU now has a Plugin Manager tile (MPC OS 3.10.1 only: Gen2, Gen1 MPC and Force; see journalctl -u acvs | grep -e modeslot -e pm-app). The web page is on port 8790. Install Addin Restore too (PATCHES in the Plugin Manager; the Manager does it when it installs this app), or the app is gone after a reboot until this installer is run again. Remove the Mode Slot addin first if it is installed."
+ADDIN_DONE="MENU now has a Plugin Manager tile (MPC OS 3.10.1 and 3.11.0 only: Gen2, Gen1 MPC and Force; see journalctl -u acvs | grep -e modeslot -e pm-app). The web page is on port 8790. Install Addin Restore too (PATCHES in the Plugin Manager; the Manager does it when it installs this app), or the app is gone after a reboot until this installer is run again. Remove the Mode Slot addin first if it is installed."

@@ -75,7 +75,7 @@ typedef struct {
 #endif
 /* The version of this build, shown on the ABOUT page. The release workflow fails when its version input differs from this. */
 #ifndef PM_VERSION
-#define PM_VERSION "2.4.0"
+#define PM_VERSION "2.5.0"
 #endif
 /* The thumbnail pack for this release (DESIGN 6c): an index and a zip on its GitHub release, rebuilt by .github/workflows/thumbs.yml when the
  * catalog gains screenshots. Tests set both to file:// fixtures. */
@@ -241,6 +241,8 @@ static void logf_(const char *fmt, ...) {
 static int is_dir(const char *p) { struct stat st; return stat(p, &st) == 0 && S_ISDIR(st.st_mode); }
 static int is_file(const char *p) { struct stat st; return stat(p, &st) == 0 && S_ISREG(st.st_mode); }
 static int is_addin(const pkg_t *p) { return !strcmp(p->kind, "addin"); }
+/* the addin's folder name: its id, without the "local-" of a local zip's card (the installer refuses any other folder) */
+static const char *addin_id(const pkg_t *p) { return !strncmp(p->id, "local-", 6) ? p->id + 6 : p->id; }
 static int safe(const char *s) { return !strpbrk(s, "'\\\n`$"); }   /* fits in a single-quoted shell word */
 /* s as the inside of a single-quoted shell word ('...'): a ' becomes '\'' (a maker name like L'Cronx). "" if it has a newline or does not fit. */
 static const char *shq(const char *s, char *out, size_t n) {
@@ -790,12 +792,13 @@ static const char *top_member(const char *k, const char *v, void *ud) {
     }
 }
 
-typedef struct { char id[48], version[24], source[8]; } manifest_t;
+typedef struct { char id[48], version[24], source[8], kind[8]; } manifest_t;
 static const char *manifest_member(const char *k, const char *v, void *ud) {
     manifest_t *x = ud;
     if (*v == '"' && !strcmp(k, "id")) return jstr(v, x->id, sizeof x->id);
     if (*v == '"' && !strcmp(k, "version")) return jstr(v, x->version, sizeof x->version);
     if (*v == '"' && !strcmp(k, "source")) return jstr(v, x->source, sizeof x->source);
+    if (*v == '"' && !strcmp(k, "kind")) return jstr(v, x->kind, sizeof x->kind);
     return NULL;
 }
 
@@ -2358,7 +2361,7 @@ static void probe_device(device_t *d) {
             char pj[540], name[64] = "", uid[24] = "", bin[160] = "", file[256];
             if (d->vst2 != 2) {
                 snprintf(pj, sizeof pj, "%s/%s/mpc-plugin.json", vdir, ve->d_name);
-                manifest_t mf = {{0}, {0}, {0}};
+                manifest_t mf = {{0}, {0}, {0}, {0}};
                 char *mj = slurp(pj, 64 << 10);
                 if (mj) { jobject(mj, manifest_member, &mf); free(mj); }
                 if (strcmp(mf.source, "closed")) continue;
@@ -2373,8 +2376,9 @@ static void probe_device(device_t *d) {
                 if (q == 3 && bin[0]) break;
                 char *k = strstr(js, keys[q]);
                 if (k && (k = strchr(k + strlen(keys[q]), ':')) && (k = strchr(k, '"'))) {
-                    char *e = strchr(++k, '"');
-                    if (e && (size_t)(e - k) < lens[q]) { memcpy(outs[q], k, e - k); outs[q][e - k] = 0; }
+                    /* decoded as JSON: a tool that escapes non-ASCII writes "\u03c0MorpH", which is the name "πMorpH" (open-mpc/plugin-manager#89) */
+                    outs[q][0] = 0;
+                    if (!jstr(k, outs[q], lens[q])) outs[q][0] = 0;
                 }
             }
             free(js);
@@ -2604,7 +2608,7 @@ static int add_local(const device_t *d, pkg_t *pkg, int n) {
             snprintf(cmd, sizeof cmd, "unzip -p '%s' '*/mpc-plugin.json' > '" WORK "/local.json' 2>/dev/null; "
                                       "sha256sum '%s' | cut -c1-64 > '" WORK "/local.sha'", path, path);
             if (sh(cmd)) continue;
-            manifest_t mf = {{0}, {0}};
+            manifest_t mf = {{0}, {0}, {0}, {0}};
             char *js = slurp(WORK "/local.json", 64 << 10), *sha = slurp(WORK "/local.sha", 80);
             if (js) { jobject(js, manifest_member, &mf); free(js); }
             if (!sha || strlen(sha) < 64) { free(sha); continue; }
@@ -2621,7 +2625,8 @@ static int add_local(const device_t *d, pkg_t *pkg, int n) {
             snprintf(p->name, sizeof p->name, "%.*s", (int)(l - 4 > 44 ? 44 : l - 4), e->d_name);
             snprintf(p->author, sizeof p->author, "local zip");
             p->closed = !strcmp(mf.source, "closed");
-            snprintf(p->kind, sizeof p->kind, "instrument");
+            /* an addin zip installs into /data/mpc-addins, like its catalog card; anything else is a plugin */
+            snprintf(p->kind, sizeof p->kind, "%s", !strcmp(mf.kind, "addin") && mf.id[0] ? "addin" : "instrument");
             snprintf(p->dist, sizeof p->dist, "release");
             snprintf(p->latest, sizeof p->latest, "%s", mf.version[0] ? mf.version : "local");
             {   /* percent-encode: libcurl rejects a raw space, and a drive's name (/media/MPC SD Card) is not the user's to choose */
@@ -2735,7 +2740,7 @@ static void scan_installed(const device_t *d, pkg_t *pkg, int n) {
             const char *pb = strrchr(folder, '/');
             if (!strstr(pb ? pb : folder, " - VST - ")) *sl = '/';   /* not an SDK layout after all: as it was */
         }
-        manifest_t mf = {{0}, {0}};
+        manifest_t mf = {{0}, {0}, {0}, {0}};
         snprintf(mpath, sizeof mpath, "%s/mpc-plugin.json", folder);
         char *js = slurp(mpath, 64 << 10);
         int uf = 0;
@@ -2769,7 +2774,7 @@ static void scan_installed(const device_t *d, pkg_t *pkg, int n) {
         pkg_t *p = &pkg[i];
         if (!is_addin(p)) continue;
         for (int k = 0; k < d->naddin; k++)
-            if (!strcmp(d->addin[k].id, p->id) && !p->installed[0]) {
+            if (!strcmp(d->addin[k].id, addin_id(p)) && !p->installed[0]) {
                 snprintf(p->installed, sizeof p->installed, "%s", d->addin[k].version[0] ? d->addin[k].version : "?");
                 snprintf(p->synths, sizeof p->synths, "%s", d->addin[k].folder);
                 p->legacy = !d->addin[k].removable;
@@ -3024,11 +3029,11 @@ static void do_refresh(mgr_t *m) {
     if (!(m->dev->vst2 == 2 && m->dev->nmove)) m->migrate = 0;
     if (!ENH_OFF(m->dev)) m->reenable = 0;
     if (!m->dev->problem[0] && m->dev->vst2 == 1)
-        say_locked(m, WARN, "MPC OS 3.10.1: turn on VST2 Support (Preferences > Enhancements) and restart MPC; until then it lists no plugins");
+        say_locked(m, WARN, "Turn on VST2 Support (Preferences > Enhancements) and restart MPC; until then it lists no plugins");
     else if (!m->dev->problem[0] && ENH_OFF(m->dev))
         say_locked(m, WARN, "Enhancements are switched off, so MPC lists no plugins: turn them on (MIDI Config > Dev Enhancements) and restart MPC");
     else if (!m->dev->problem[0] && m->migrate)
-        say_locked(m, WARN, "MPC OS 3.10.1 lists only plugins in VST2 Plugins: APPLY copies your %d installed plugin%s there (MPC restarts)",
+        say_locked(m, WARN, "This MPC OS lists only plugins in VST2 Plugins: APPLY copies your %d installed plugin%s there (MPC restarts)",
                    m->dev->nmove, m->dev->nmove == 1 ? "" : "s");
     show_result(m, m->pkg, m->npkg);
     show_patch_result(m);
@@ -3467,7 +3472,7 @@ static void prepare(mgr_t *m, pkg_t *q) {
             }
             char target[280];
             if (is_addin(p) && p->queued == Q_REMOVE) snprintf(target, sizeof target, "%s", p->synths);
-            else if (is_addin(p)) snprintf(target, sizeof target, "%s/%s", m->dev->addins, p->id);
+            else if (is_addin(p)) snprintf(target, sizeof target, "%s/%s", m->dev->addins, addin_id(p));
             else snprintf(target, sizeof target, "%s", p->queued == Q_REMOVE ? p->synths
                           : m->dev->vst2 == 2 || (p->closed && p->installed[0]) ? vst2_target(m, p)   /* 3.10.1: VST2 Plugins; an update on the drive it is already on (install.sh keeps user files) */
                           : p->synths[0] && good_target(p->synths) ? p->synths : dest(m));
@@ -3823,10 +3828,11 @@ static char name_initial(const pkg_t *p) {   /* the A-Z filter's letter: the nam
  * than the installed one (a Live III showed "Plugin-Manager-G2-1.3.6" INSTALLED next to 2.0.0, 2026-11-22). A newer zip still shows
  * under UPDATES, and a zip of a plugin the catalog does not have stays its only card. */
 static int local_twin(const mgr_t *m, const pkg_t *p) {
-    if (strncmp(p->id, "local-", 6) || !installed(p) || !p->folder[0]) return 0;
+    const char *at = is_addin(p) ? p->synths : p->folder;   /* where it is installed */
+    if (strncmp(p->id, "local-", 6) || !installed(p) || !at[0]) return 0;
     for (int i = 0; i < m->npkg; i++) {
         const pkg_t *q = &m->pkg[i];
-        if (q != p && strncmp(q->id, "local-", 6) && installed(q) && !strcmp(q->folder, p->folder)) return 1;
+        if (q != p && strncmp(q->id, "local-", 6) && installed(q) && !strcmp(is_addin(q) ? q->synths : q->folder, at)) return 1;
     }
     return 0;
 }
