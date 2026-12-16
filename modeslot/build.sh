@@ -23,7 +23,7 @@ test)
          LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC 2>&1 | grep -q '^modeslot: refused: no build-id' &&
          gcc -Wl,--build-id /tmp/x/m.c -o /tmp/x/MPC &&
          LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC 2>&1 | grep -q '^modeslot: refused: unknown MPC build-id' &&
-         printf 'echo $OMM_SLOT > /tmp/slot.out\n' > /tmp/pm-app-start.sh && rm -f /tmp/slot.out &&
+         printf 'echo \$OMM_SLOT > /tmp/slot.out\n' > /tmp/pm-app-start.sh && rm -f /tmp/slot.out &&
          LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC >/dev/null 2>&1 && for i in 1 2 3 4 5 6 7 8 9 10; do test -s /tmp/slot.out && break; sleep 0.3; done &&
          test \"\$(cat /tmp/slot.out)\" = refused && rm -f /tmp/pm-app-start.sh &&
          cp /tmp/x/MPC /tmp/x/other && test -z \"\$(LD_PRELOAD=/tmp/modeslot.so /tmp/x/other 2>&1)\" &&
@@ -38,7 +38,7 @@ test32)
          LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC 2>&1 | grep -q '^modeslot: refused: no build-id' &&
          gcc -Wl,--build-id /tmp/x/m.c -o /tmp/x/MPC &&
          LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC 2>&1 | grep -q '^modeslot: refused: unknown MPC build-id' &&
-         printf 'echo $OMM_SLOT > /tmp/slot.out\n' > /tmp/pm-app-start.sh && rm -f /tmp/slot.out &&
+         printf 'echo \$OMM_SLOT > /tmp/slot.out\n' > /tmp/pm-app-start.sh && rm -f /tmp/slot.out &&
          LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC >/dev/null 2>&1 && for i in 1 2 3 4 5 6 7 8 9 10; do test -s /tmp/slot.out && break; sleep 0.3; done &&
          test \"\$(cat /tmp/slot.out)\" = refused && rm -f /tmp/pm-app-start.sh &&
          cp /tmp/x/MPC /tmp/x/other && test -z \"\$(LD_PRELOAD=/tmp/modeslot.so /tmp/x/other 2>&1)\" &&
