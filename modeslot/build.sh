@@ -23,9 +23,12 @@ test)
          LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC 2>&1 | grep -q '^modeslot: refused: no build-id' &&
          gcc -Wl,--build-id /tmp/x/m.c -o /tmp/x/MPC &&
          LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC 2>&1 | grep -q '^modeslot: refused: unknown MPC build-id' &&
+         printf 'echo \$OMM_SLOT > /tmp/slot.out\n' > /tmp/pm-app-start.sh && rm -f /tmp/slot.out &&
+         LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC >/dev/null 2>&1 && for i in 1 2 3 4 5 6 7 8 9 10; do test -s /tmp/slot.out && break; sleep 0.3; done &&
+         test \"\$(cat /tmp/slot.out)\" = refused && rm -f /tmp/pm-app-start.sh &&
          cp /tmp/x/MPC /tmp/x/other && test -z \"\$(LD_PRELOAD=/tmp/modeslot.so /tmp/x/other 2>&1)\" &&
          test -z \"\$(OMM_DISABLE=1 LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC 2>&1)\" &&
-         echo 'constructor: refuses an unknown MPC, silent for other programs and with OMM_DISABLE'"
+         echo 'constructor: refuses an unknown MPC (and says so to the app as OMM_SLOT=refused), silent for other programs and with OMM_DISABLE'"
     ;;
 test32)
     docker run --rm --user "$(id -u):$(id -g)" --platform linux/arm/v7 -v "$PWD/src":/b -w /b $IMG32 bash -euc \
@@ -35,9 +38,12 @@ test32)
          LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC 2>&1 | grep -q '^modeslot: refused: no build-id' &&
          gcc -Wl,--build-id /tmp/x/m.c -o /tmp/x/MPC &&
          LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC 2>&1 | grep -q '^modeslot: refused: unknown MPC build-id' &&
+         printf 'echo \$OMM_SLOT > /tmp/slot.out\n' > /tmp/pm-app-start.sh && rm -f /tmp/slot.out &&
+         LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC >/dev/null 2>&1 && for i in 1 2 3 4 5 6 7 8 9 10; do test -s /tmp/slot.out && break; sleep 0.3; done &&
+         test \"\$(cat /tmp/slot.out)\" = refused && rm -f /tmp/pm-app-start.sh &&
          cp /tmp/x/MPC /tmp/x/other && test -z \"\$(LD_PRELOAD=/tmp/modeslot.so /tmp/x/other 2>&1)\" &&
          test -z \"\$(OMM_DISABLE=1 LD_PRELOAD=/tmp/modeslot.so /tmp/x/MPC 2>&1)\" &&
-         echo 'constructor: refuses an unknown MPC, silent for other programs and with OMM_DISABLE'"
+         echo 'constructor: refuses an unknown MPC (and says so to the app as OMM_SLOT=refused), silent for other programs and with OMM_DISABLE'"
     ;;
 arm)
     docker run --rm --user "$(id -u):$(id -g)" --platform linux/arm/v7 -v "$PWD/src":/b -w /b $IMG32 bash -euc \

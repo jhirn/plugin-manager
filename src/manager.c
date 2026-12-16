@@ -3965,12 +3965,17 @@ static void queue_text(const mgr_t *m, char *b, int n) {
 
 static void initials(const char *name, char *b) {   /* first letters of the first two words that start with a letter */
     int k = 0, word = 1;
+    const char *first = NULL;
     for (const char *c = name; *c && k < 2; c++) {
         int al = (*c >= 'A' && *c <= 'Z') || (*c >= 'a' && *c <= 'z'), an = al || (*c >= '0' && *c <= '9');
-        if (al && word) b[k++] = (*c >= 'a' && *c <= 'z') ? *c - 32 : *c;
+        if (al && word) { if (!k) first = c; b[k++] = (*c >= 'a' && *c <= 'z') ? *c - 32 : *c; }
         word = !an;
     }
-    if (k == 1 && name[1]) b[k++] = (name[1] >= 'a' && name[1] <= 'z') ? name[1] - 32 : name[1];
+    /* one word only: its next letter or digit (a byte of a multi-byte character such as the "π" in "πMorpH" is neither: it would give garbage) */
+    for (const char *c = first ? first + 1 : name; k == 1 && *c; c++) {
+        if ((*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9')) b[k++] = *c;
+        else if (*c >= 'a' && *c <= 'z') b[k++] = *c - 32;
+    }
     b[k] = 0;
 }
 
